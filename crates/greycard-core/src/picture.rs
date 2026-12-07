@@ -2204,6 +2204,7 @@ mod tests {
             output: None,
             edit: None,
             rights: &crate::exif::NO_RIGHTS,
+            focal_length_35mm: None,
         })
         .unwrap()
     }
