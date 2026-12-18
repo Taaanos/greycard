@@ -4737,6 +4737,108 @@ mod tests {
         assert!(picture(&reduced).data.iter().all(|v| v.is_finite()));
     }
 
+    /// A DNG's `OpcodeList3` gain map, before its warp as the file
+    /// lists them, is walked as core's develop runs it, to the bit, and
+    /// moves the picture; the reduced walk takes it on its binned
+    /// picture as well.
+    #[test]
+    fn a_files_gain_map_is_walked_as_cores_develop_runs_it() {
+        use greycard_core::opcodes::{GainMap, PostOp, Warp, WarpPlane};
+        let (w, h) = (96, 64);
+        let mut frame = (*frame_of(w, h, [1.0, 1.0])).clone();
+        let mut lens = WarpPlane::identity();
+        (lens.radial[0], lens.radial[2]) = (0.97, 0.06);
+        let warp = PostOp::Warp(Warp {
+            planes: vec![lens],
+            center_x: 0.48,
+            center_y: 0.53,
+            reciprocal: false,
+        });
+        // Brighter toward the corners, and each color by its own.
+        let gains = (0..3)
+            .flat_map(|v| (0..3).map(move |x| (v, x)))
+            .flat_map(|(v, x)| {
+                let edge = u8::from(v != 1) + u8::from(x != 1);
+                [1.0, 1.1, 1.2].map(|c| c + 0.3 * f32::from(edge))
+            })
+            .collect();
+        let map = GainMap {
+            top: 0,
+            left: 0,
+            bottom: h as u32,
+            right: w as u32,
+            plane: 0,
+            planes: 3,
+            row_pitch: 1,
+            col_pitch: 1,
+            points_v: 3,
+            points_h: 3,
+            spacing_v: 0.5,
+            spacing_h: 0.5,
+            origin_v: 0.0,
+            origin_h: 0.0,
+            map_planes: 3,
+            gains,
+        };
+        frame.dng.post = vec![PostOp::GainMap(map), warp.clone()];
+        let shaded = Arc::new(frame.clone());
+        frame.dng.post = vec![warp];
+        let unshaded = Arc::new(frame);
+        let mut edit = Edit::default();
+        edit.sharpen.enabled = false;
+        let steps = stages::stages(
+            &edit,
+            &Purpose::Viewport,
+            &Input::Raw(shaded.clone()).facts(0),
+            None,
+        );
+        assert!(
+            steps.ops().any(|s| s.name() == "the file's warp"),
+            "the map is in the file's step"
+        );
+        let walked = walk_cpu(
+            &edit,
+            &Purpose::Viewport,
+            &Input::Raw(shaded.clone()),
+            0,
+            &mut Kept::new(),
+        );
+        let Some(Stage::Prepare(prepare)) = steps.ops().next() else {
+            unreachable!("a raw's list starts at its prepare")
+        };
+        let ca = steps.ops().find_map(|s| match s {
+            Stage::Ca(o) => Some(*o),
+            _ => None,
+        });
+        let settings = DevelopSettings {
+            chromatic_aberration: ca,
+            ..prepare.settings.clone()
+        };
+        let want = core_develop::develop(&shaded, &settings).unwrap().image;
+        let got = picture(&walked);
+        assert!(got.data == want.data, "the walk is core's develop");
+        let plain = walk_cpu(
+            &edit,
+            &Purpose::Viewport,
+            &Input::Raw(unshaded),
+            0,
+            &mut Kept::new(),
+        );
+        assert!(
+            picture(&plain).data != got.data,
+            "the gain map moved nothing"
+        );
+
+        let reduced = walk_cpu(
+            &edit,
+            &Purpose::Reduced,
+            &Input::Raw(shaded),
+            0,
+            &mut Kept::new(),
+        );
+        assert!(picture(&reduced).data.iter().all(|v| v.is_finite()));
+    }
+
     /// The give-way is asked before each stage, and a walk told to
     /// stop says before which.
     #[test]
