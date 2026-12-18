@@ -94,7 +94,9 @@ fn the_edit_s_pictures_of_the_samples() {
         let cpu = cpu.elapsed().as_secs_f64();
         let read_back = gpu.as_ref().map(|ctx| {
             let halves = Halves::from_image(&image, None);
-            let texture = ctx.viewport_texture(source.0, source.1);
+            let texture = ctx
+                .viewport_texture(source.0, source.1)
+                .expect("a viewport texture");
             ctx.queue().write_texture(
                 greycard_gpu::wgpu::TexelCopyTextureInfo {
                     texture: &texture,
@@ -1348,6 +1350,7 @@ fn the_dehaze_viewport_against_the_export_on_real_frames() {
             };
             let viewport = match image {
                 Developed::Texture(t) => read_viewport(gpu.as_ref().unwrap(), &t),
+                Developed::Reduced { .. } => unreachable!("no slider is held"),
                 Developed::Halves(h) => {
                     let data: Vec<f32> = h
                         .pixels

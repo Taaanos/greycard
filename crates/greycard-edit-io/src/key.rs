@@ -9,11 +9,10 @@ use std::time::SystemTime;
 
 use greycard_edit::camera::ProfileChoice;
 use greycard_edit::key::{
-    ASPECT_FRAME, DEVELOP_RECIPE, HIGHLIGHT_FILL, LANDSCAPE_PIPELINE, LINEAR_RAMP, LOOK_READ,
-    MIDTONES_SHAPE, OUTPUT_SHARPEN, PART_PIPELINE, PERSON_EDGE, Read, SHARPEN_GUIDE, SKY_PIPELINE,
-    WHITES_SHAPE,
+    ASPECT_FRAME, CROP_DECIDED, DEVELOP_RECIPE, HIGHLIGHT_FILL, LANDSCAPE_PIPELINE, LINEAR_RAMP,
+    LOOK_READ, MIDTONES_SHAPE, OUTPUT_SHARPEN, PART_PIPELINE, PERSON_EDGE, Read, SHARPEN_GUIDE,
+    SKY_PIPELINE, WHITES_SHAPE,
 };
-use greycard_edit::look::LutChoice;
 use greycard_edit::{Edit, LensChoice};
 
 /// The key of the picture `edit` makes, with the look and the profile
@@ -57,7 +56,7 @@ pub fn read_in(edit: &Edit, looks: Option<&Path>, profiles: Option<&Path>) -> Ve
 /// directory. `None` for a directory there is none of.
 fn files_read(edit: &Edit, looks: Option<&Path>, profiles: Option<&Path>) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    if let (LutChoice::Named(name), Some(dir)) = (&edit.look_lut.lut, looks) {
+    if let (Some(name), Some(dir)) = (edit.look_lut.acting(), looks) {
         // The look's own table, whichever extension is there, and its
         // variant for the edit's display curve: `look_under` reads the
         // variant when it declares the curve and the own table
@@ -117,7 +116,8 @@ fn contents(path: &Path) -> Option<[u8; 32]> {
 /// guide ([`SHARPEN_GUIDE`]), the Midtones bell's shape
 /// ([`MIDTONES_SHAPE`]), the whites' shape ([`WHITES_SHAPE`]), the
 /// linear gradient's ramp ([`LINEAR_RAMP`]), an aspect's framing with
-/// no crop stored ([`ASPECT_FRAME`]), the output sharpen's radius
+/// no crop stored ([`ASPECT_FRAME`]), the crop decided at the full
+/// develop's size ([`CROP_DECIDED`]), the output sharpen's radius
 /// ([`OUTPUT_SHARPEN`]), the highlight fill's
 /// implementation ([`HIGHLIGHT_FILL`]), how a look table is read
 /// ([`LOOK_READ`]), the saturation table's version
@@ -197,7 +197,7 @@ pub fn keys_made_under_in(
     format!(
         "recipe {DEVELOP_RECIPE}; masks {SKY_PIPELINE} {LANDSCAPE_PIPELINE} {PART_PIPELINE} \
          {PERSON_EDGE}; {SHARPEN_GUIDE}; {MIDTONES_SHAPE}; {WHITES_SHAPE}; {LINEAR_RAMP}; \
-         {ASPECT_FRAME}; {OUTPUT_SHARPEN}; {HIGHLIGHT_FILL}; {LOOK_READ}; {}; {}; \
+         {ASPECT_FRAME}; {CROP_DECIDED}; {OUTPUT_SHARPEN}; {HIGHLIGHT_FILL}; {LOOK_READ}; {}; {}; \
          lenses {lenses:?}; files {}",
         greycard_core::decode::HEADROOM,
         greycard_core::decode::DNG_DECODE,
@@ -219,7 +219,7 @@ fn standing(meta: &std::fs::Metadata) -> (u64, u128) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use greycard_edit::look::LookLut;
+    use greycard_edit::look::{LookLut, LutChoice};
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -243,6 +243,7 @@ mod tests {
         let mut edit = Edit::default();
         let plain = develop_key_in(&edit, Some(&looks), Some(&profiles), None);
         edit.look_lut = LookLut {
+            enabled: true,
             lut: LutChoice::Named("Fitted".into()),
             strength: 1.0,
         };
@@ -261,6 +262,12 @@ mod tests {
         std::fs::write(&table, "LUT_3D_SIZE 2\n0 0 0.5\n").unwrap();
         let refit = develop_key_in(&edit, Some(&looks), Some(&profiles), None);
         assert_ne!(refit, fitted, "a refit is another picture");
+        // Switched off, the table is not read: it going is no change.
+        let mut off = edit.clone();
+        off.look_lut.enabled = false;
+        let key_off = develop_key_in(&off, Some(&looks), Some(&profiles), None);
+        assert_ne!(key_off, refit);
+        assert_eq!(key_off, develop_key_in(&off, None, Some(&profiles), None));
         // The variant for another curve is read when the edit is under
         // that curve, and only then.
         assert_eq!(edit.display_curve, greycard_edit::DisplayCurve::Channels);
@@ -335,6 +342,7 @@ mod tests {
             WHITES_SHAPE,
             LINEAR_RAMP,
             ASPECT_FRAME,
+            CROP_DECIDED,
             OUTPUT_SHARPEN,
             HIGHLIGHT_FILL,
             LOOK_READ,

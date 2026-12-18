@@ -1,4 +1,5 @@
 use super::*;
+use crate::FilterState;
 
 thread_local! {
     /// The trees asked for, waiting for the test to build and land
@@ -249,6 +250,9 @@ fn open_root(
     }
     open_view(&state, &app, &worker, View::Roots(Some(root.clone())));
     land_sent(&state, &app, &worker);
+    // In Library, where the tree is.
+    app.set_grid_open(true);
+    crate::testing::settle(&app);
     (app, state, worker)
 }
 
@@ -534,6 +538,9 @@ fn a_click_on_a_folder_sends_the_title_typed_to_its_own_frame() {
     crate::rows::land_pending(&state, &app, &worker);
     assert_eq!(state.borrow().files[0], d1);
     assert!(crate::rows::is_loaded(&state.borrow(), 0));
+    // Library's right sidebar out, the title's place beside the tree.
+    app.set_right_hidden(false);
+    crate::testing::settle(&app);
     slint::platform::update_timers_and_animations();
     let (at, size) = crate::testing::by_id(&app, "MetaSection::title-field");
     click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
@@ -1366,7 +1373,7 @@ fn the_switch_over_a_disk_folder_clears_what_its_pass_said() {
     let day = dir.join("archive").join("day");
     let said = |state: &Rc<Shared>, app: &App| {
         crate::panel::cull::show_filter(&state.borrow(), app);
-        app.get_filter_facet_note().to_string()
+        app.global::<FilterState>().get_facet_note().to_string()
     };
     crate::panel::browser::open_folder(&state, &app, &worker, &day.join("more"));
     land_sent(&state, &app, &worker);
@@ -1379,7 +1386,11 @@ fn the_switch_over_a_disk_folder_clears_what_its_pass_said() {
         state.borrow().views.view,
         View::Branch { deep: true, .. }
     ));
-    assert!(!app.get_filter_facet_note().starts_with("Indexing"));
+    assert!(
+        !app.global::<FilterState>()
+            .get_facet_note()
+            .starts_with("Indexing")
+    );
 
     flip(&state, &app, &worker, false);
     crate::panel::browser::open_folder(&state, &app, &worker, &day);
@@ -1393,7 +1404,11 @@ fn the_switch_over_a_disk_folder_clears_what_its_pass_said() {
     assert!(said(&state, &app).starts_with("Library index busy"));
     flip(&state, &app, &worker, true);
     assert_eq!(listed(&state), ["d1.tif", "d2.tif", "m.tif"]);
-    assert!(!app.get_filter_facet_note().starts_with("Library index"));
+    assert!(
+        !app.global::<FilterState>()
+            .get_facet_note()
+            .starts_with("Library index")
+    );
     assert_eq!(state.borrow().views.index_tries, 0);
     crate::testing::remove_scratch(state, &dir);
 }
@@ -1407,7 +1422,7 @@ fn the_switch_in_cull_keeps_the_frame_and_the_mode() {
     pick(&app, "day");
     land_sent(&state, &app, &worker);
     open_at(&state, &app, &worker, 1);
-    app.invoke_cull_toggled();
+    crate::testing::cull_toggled(&app);
     assert!(state.borrow().culling.cull.is_some());
     let before = on_screen(&state);
 
@@ -1489,12 +1504,17 @@ fn the_tiles_shift_the_cells_and_the_keys_skip_them() {
     let top = crate::grid::tiles_top(1, 176.0, 6);
     assert_eq!(top, 92.0);
     assert_eq!(seen.borrow().last().map(|r| (r.2, r.3)), Some((6, top)));
-    // The tile at the sheet's first place: under the header (its two
-    // rows of controls, two of facets, and the ranges' row, 177) and
-    // the padding, at the pane's edge (240), the padding and the slack
-    // beside six cells in 1,260.
+    // The tile at the sheet's first place: under the header (as tall
+    // as its filter bar wraps in the machine's font) and the padding,
+    // at the pane's edge (240), the padding and the slack beside six
+    // cells in 1,260.
     let slack = crate::grid::slack(1260.0, 176.0, 6);
-    let (x0, y0) = (240.0 + crate::grid::PAD + slack, 177.0 + crate::grid::PAD);
+    let header =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "GridSheet::grid-sheet")
+            .next()
+            .map(|e| e.absolute_position().y)
+            .expect("the sheet");
+    let (x0, y0) = (240.0 + crate::grid::PAD + slack, header + crate::grid::PAD);
     let (at, size) = crate::testing::by_key(&app, FOLDER_TILE, "export");
     assert_eq!((at.x, at.y), (x0, y0));
     assert_eq!((size.width, size.height), (176.0, 88.0));
@@ -2072,5 +2092,59 @@ fn a_folder_added_at_the_end_leaves_a_names_tip_up() {
     slint::platform::update_timers_and_animations();
     assert_eq!(app.get_tip_text(), "", "a folder above it");
     drop(worker);
+    done(&dir, state);
+}
+
+/// A right-click on a folder's row opens its menu and opens nothing;
+/// the press that closes it is no pick either; the menu's Make local
+/// previews... opens the sheet on that folder.
+#[test]
+fn a_folders_menu_offers_its_local_previews() {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let dir = scratch("folder-menu");
+    let (app, state, _worker) = studio(&dir);
+    let cedar = dir.join("studio").join("cedar");
+    let right_click = |(x, y): (f32, f32)| {
+        let position = slint::LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Right,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Right,
+            },
+        ] {
+            app.window().dispatch_event(event);
+        }
+    };
+    let view = state.borrow().views.view.clone();
+    let at = middle_key(&app, FOLDER_LINE, &key(&cedar));
+    right_click(at);
+    assert!(app.get_menu_up(), "a right-click on the row opens its menu");
+    assert_eq!(state.borrow().views.view, view, "nothing opened");
+    let (at_x, at_y) = {
+        let (pos, size) = crate::testing::by_key(&app, FOLDER_LINE, key(&cedar));
+        (pos.x + 4.0, pos.y + size.height / 2.0)
+    };
+    click(&app, at_x, at_y);
+    assert!(!app.get_menu_up());
+    assert_eq!(
+        state.borrow().views.view,
+        view,
+        "the closing press is no pick"
+    );
+
+    right_click(at);
+    crate::testing::press(&app, slint::platform::Key::DownArrow);
+    crate::testing::press(&app, slint::platform::Key::Return);
+    assert!(app.get_local_previews_open(), "the entry opens the sheet");
+    assert_eq!(app.get_local_previews_path(), key(&cedar).as_str());
+    assert!(
+        app.get_local_previews_has_below(),
+        "cedar has export under it"
+    );
     done(&dir, state);
 }

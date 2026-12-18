@@ -6,7 +6,9 @@
 //! picture's sidecar, every state of it (the history, what was undone,
 //! the snapshots), the presets, the settings clipboard and the export
 //! queue. The table's TITLE line, which the list shows when it has one,
-//! is inside the file and stays as it is.
+//! is inside the file and stays as it is; a title the camera match
+//! wrote under the old name is not shown once the name is another
+//! (`Entry::label`), so a fitted look is listed by its new name.
 //!
 //! The order is what keeps a stop midway from leaving an edit
 //! "(missing)": every file is first made under the new name beside the
@@ -46,7 +48,7 @@ use greycard_edit::look::{self, Entry};
 use greycard_edit::{Placement, Sidecar};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::panel::assets::{refresh_presets, show_looks};
+use crate::panel::assets::{refresh_presets, show_looks_again};
 use crate::panel::browser::show_badges_of_file;
 use crate::panel::history::show_history;
 use crate::panel::look_remove::{files_of, folder_of, list_in, store};
@@ -244,6 +246,10 @@ fn busy(st: &State) -> Option<String> {
         Some(tr!(
             "pictures are being deleted; rename the look when that is done"
         ))
+    } else if st.sheets.moving.is_some() {
+        Some(tr!(
+            "pictures are being moved; rename the look when that is done"
+        ))
     } else if st.sheets.look_removing {
         Some(tr!("a look is still being removed"))
     } else if st.camera_match.running() {
@@ -314,13 +320,13 @@ fn presets_of(n: usize) -> String {
 /// The sheet's line on what names the look and what it becomes.
 pub(crate) fn uses_line(named: usize, pending: usize, presets: usize, place: &str) -> String {
     let mut out = match (named, pending) {
-        (0, 0) => tr!("No picture {place} names it.", place = place),
+        (0, 0) => tr!("No picture {place} uses it.", place = place),
         (0, _) => String::new(),
         (n, _) => tr!(
-            "{n} picture {place} names it; its edit, history and snapshots will name the new \
-             one."
-                | "{n} pictures {place} name it; their edits, history and snapshots will name the \
-                   new one."
+            "{n} picture {place} uses it; its edit, history, and snapshots will use the new \
+             name."
+                | "{n} pictures {place} use it; their edits, history, and snapshots will use the \
+                   new name."
                     % n,
             place = place
         ),
@@ -338,9 +344,8 @@ pub(crate) fn uses_line(named: usize, pending: usize, presets: usize, place: &st
         ));
     }
     if presets > 0 {
-        add(tr!("{n} preset names it and will name the new one."
-            | "{n} presets name it and will name the new one."
-                % presets));
+        add(tr!("{n} preset uses it and will use the new name."
+            | "{n} presets use it and will use the new name." % presets));
     }
     out
 }
@@ -376,7 +381,7 @@ pub(crate) fn taken_line(new: &str, pictures: usize, presets: usize, place: &str
 /// will show the look by when that is its title rather than its name.
 fn note(old: &str, new: &str, own: Option<&Entry>) -> String {
     let mut out = tr!(
-        "Edits in other folders that name {old} will show it as missing; renaming it back \
+        "Edits in other folders that use {old} will show it as missing; renaming it back \
          to {old} brings them back.",
         old = old
     );
@@ -471,7 +476,13 @@ pub(crate) fn ask(st: &mut State, app: &App) {
         place,
         generation,
     };
-    app.set_look_rename_title(tr!("Rename the look {shown}", shown = shown).into());
+    app.set_look_rename_title(
+        tr!(
+            "Rename the look {shown}",
+            shown = crate::panel::name_mark(&shown)
+        )
+        .into(),
+    );
     // The name without its folder, which a rename keeps.
     app.set_look_rename_name(look::file_part(&name).into());
     app.set_look_rename_working(false);
@@ -504,6 +515,10 @@ fn show_sheet(st: &State, app: &App) {
                 .into()
             })
             .collect()
+    } else if asked.files.len() == 1 {
+        // One file, which the title has named: nothing to list until
+        // there is a new name to show it under.
+        Vec::new()
     } else {
         asked
             .files
@@ -1034,9 +1049,9 @@ pub(crate) fn start(st: &mut State, app: &App, asked: &Asked, new: &str) -> Resu
 /// later, or here; one that could not be written is counted stale.
 fn save_window_copy(st: &mut State, i: usize, done: &mut Rewritten) {
     if crate::sync::followed(st, i) && crate::sidecars::file_writable(st, i) {
-        crate::sidecars::save_file(st, i);
+        crate::sidecars::save_file_now(st, i);
         done.archived += 1;
-    } else if !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file(st, i)) {
+    } else if !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file_now(st, i)) {
         done.pictures -= 1;
         done.stale += 1;
     }
@@ -1317,7 +1332,7 @@ fn take_outcomes(
             written.retain(|p| *p != path);
         }
         if st.sidecars[i].rename_look(&r.old, &r.new)
-            && !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file(st, i))
+            && !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file_now(st, i))
             && !late
         {
             if wrote {
@@ -1402,7 +1417,7 @@ fn settle(st: &mut State, app: &App) {
         greycard_edit_io::looks::forget();
         st.develop.looks = list_in(store());
         st.develop.look_for = None;
-        show_looks(st, &st.develop.edit.look_lut, app);
+        show_looks_again(st, app);
         crate::edited::looks_moved(st);
         show_history(st, app);
         app.set_look_rename_working(false);

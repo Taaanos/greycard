@@ -196,7 +196,7 @@ pub(crate) fn make(st: &mut State, app: &App, worker: &Worker) {
         under = name.map(|n| tr!(" under {n}", n = n)).unwrap_or_default()
     );
     tracing::info!("{said}");
-    app.set_status(said.into());
+    crate::panel::plate::say_done(st, app, said);
 }
 
 /// Unstack (Ctrl+Shift+G): each stack a frame chosen is in, no more.
@@ -219,7 +219,7 @@ pub(crate) fn unmake(st: &mut State, app: &App, worker: &Worker) {
     }
     settle(st, app, worker);
     tracing::info!("{said}");
-    app.set_status(said.into());
+    crate::panel::plate::say_done(st, app, said);
 }
 
 /// A stack opened, or closed: the stack of browser row `row` (its
@@ -430,13 +430,13 @@ pub(crate) fn fit_compare(st: &mut State, app: &App, id: &str, was: Option<usize
     let changed = was.unwrap_or(cull.compare) != up;
     cull.compare = up;
     cull.anchor = first;
+    cull.keep_pair(app, None);
     cull.note = (left > 0).then(|| tr!("{left} more of the stack left out", left = left));
     cull.versions_of = None;
     cull.stack_of = Some(id.to_string());
     cull.set = Some(set);
     cull.status.clear();
     app.set_compare(up as i32);
-    app.set_compare_text(up.to_string().into());
     if changed {
         st.develop.zoom = 0.0;
         st.develop.image_size = (0, 0);
@@ -553,6 +553,9 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                     app.invoke_lightbox_leave();
                 }
                 app.set_grid_open(false);
+                // Out of the lightbox's loupe the grid opened and shut
+                // in one go: no change for the strip's handler to hear.
+                app.invoke_swap_strip();
             }
             compare(&mut state.borrow_mut(), &app, &worker, true);
         });
@@ -571,13 +574,13 @@ mod tests {
     use slint::platform::{Key, WindowEvent};
 
     struct Setup {
-        dir: PathBuf,
         /// x0 to x4 in the shoot.
         files: Vec<PathBuf>,
         writer: greycard_library::Library,
         app: App,
         state: Rc<Shared>,
         worker: Rc<Worker>,
+        dir: crate::testing::Scratch,
     }
 
     /// A root of a shoot of five frames, indexed, on a window with the
@@ -1076,7 +1079,7 @@ mod tests {
         choose(&s, 1, &[3]);
         app.invoke_stack_make();
         // The bar counts the frames shown: x3, behind the top, is not.
-        assert_eq!(app.get_filter_total(), 4);
+        assert_eq!(app.global::<crate::FilterState>().get_total(), 4);
         // Add to collection takes the top's frame, not the stack's.
         app.invoke_collection_menu_new();
         assert!(matches!(
@@ -1287,6 +1290,38 @@ mod tests {
         }
         assert_eq!(rows(app), ["x1.tif", "x2.tif [2]", "x3.tif", "x4.tif"]);
         wants_agree(&s);
+        teardown(s);
+    }
+
+    /// Compare stack from the lightbox's loupe: the grid opens and
+    /// shuts in one go, and the strip is still handed over, so Compare
+    /// shows one picture's strip and F6 there is its own.
+    #[test]
+    fn compare_stack_from_the_lightboxs_loupe_has_one_pictures_strip() {
+        use slint::platform::Key;
+        let s = setup("compare-strip");
+        let app = &s.app;
+        choose(&s, 1, &[2, 3]);
+        app.invoke_stack_make();
+        crate::testing::settle(app);
+        assert!(app.get_grid_open());
+        press(app, Key::F6);
+        assert!(app.get_strip_hidden(), "the grid's, away");
+        press(app, "l");
+        press(app, Key::Return);
+        assert!(app.get_lightbox_loupe(), "the lightbox's loupe");
+        let x1 = row(&s, cell(&s, 1));
+        app.invoke_frame_menu_asked(x1);
+        app.invoke_stack_compare();
+        crate::testing::settle(app);
+        assert!(!app.get_lightbox() && !app.get_grid_open(), "in Compare");
+        assert!(!app.get_strip_hidden(), "one picture's, showing");
+        press(app, Key::F6);
+        let kept = crate::panel::startup::remember(app);
+        assert!(
+            kept.hide_grid_strip && kept.hide_strip,
+            "F6 put its own away"
+        );
         teardown(s);
     }
 

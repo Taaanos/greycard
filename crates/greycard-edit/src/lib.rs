@@ -20,6 +20,8 @@ pub mod bw;
 pub mod camera;
 pub mod color;
 pub mod curve;
+pub mod effects;
+pub mod film;
 pub mod geometry;
 pub mod grading;
 pub mod grain;
@@ -27,11 +29,13 @@ pub mod history;
 pub mod kept;
 pub mod key;
 pub mod lens;
+pub mod lens_blur;
 pub mod levels;
 pub mod look;
 pub mod mask;
 pub mod meta;
 pub mod mixer;
+pub mod negative;
 pub mod output_sharpen;
 pub mod preset;
 pub mod retouch;
@@ -61,15 +65,19 @@ pub use bw::BlackWhite;
 pub use camera::Camera;
 pub use color::Color;
 pub use curve::{CurveLut, Curves, Parametric};
+pub use effects::Effects;
+pub use film::Film;
 pub use geometry::Geometry;
 pub use grading::Grading;
 pub use grain::{Grain, LocalGrain};
 pub use history::{describe, describe_step};
 pub use lens::{Lens, LensChoice};
+pub use lens_blur::LensBlur;
 pub use look::LookLut;
 pub use mask::Mask;
 pub use meta::Meta;
 pub use mixer::Mixer;
+pub use negative::{BaseSource, Negative, NegativeKind};
 pub use output_sharpen::OutputSharpen;
 pub use preset::{Preset, Section};
 pub use tint::Tint;
@@ -88,13 +96,13 @@ pub use line::{
 pub use loader::{ForFrame, Loader, NoStores};
 pub use migration::migrate;
 pub use sections::{
-    Demosaic, Detail, DisplayCurve, LEARNED_CHROMA, Learned, Light, Noise, STRUCTURE, Sharpen,
-    Tone, WhiteBalance,
+    Demosaic, Detail, DisplayCurve, HotPixels, LEARNED_CHROMA, Learned, Light, Noise, STRUCTURE,
+    Sharpen, Tone, WhiteBalance,
 };
 pub use sidecar::{
-    Asides, Bytes, Checked, CopyIs, FileStat, Floors, NotSaved, OnDisk, Placement, SIDECAR_FOLDER,
-    Saved, Settled, Sidecar, Staged, aside_at, asides_among, asides_of, replace_synced,
-    sync_is_unsupported, write_synced,
+    Asides, Bytes, Checked, CopyIs, FileStat, Floors, Listing, NotSaved, OnDisk, Placement,
+    SIDECAR_FOLDER, STAGED, Saved, Settled, Sidecar, Staged, aside_at, asides_among, asides_of,
+    looked_not_there, replace_synced, write_synced,
 };
 #[cfg(feature = "testing")]
 pub use sidecar::{changed_reads, synced_writes};
@@ -141,7 +149,19 @@ pub const VERSION: u32 = 10;
 /// 7: the X-Trans chromatic aberration correction anchors its estimates
 /// and edge means on the first sample, so a flat field reads back
 /// exactly, 2026-12-05. A Bayer or monochrome file renders as at 6.
-pub const PROCESS: u32 = 7;
+///
+/// 8: Texture's guided filter takes an epsilon of 0.25 stops squared
+/// where it took 0.05, and its band goes through a soft knee of half a
+/// stop, so fur, grass, and needles at 1:1 are lifted as fine detail
+/// and not held back as edges, 2026-12-08. An edit with Texture at
+/// zero, global and in every mask, renders as at 7.
+///
+/// 9: the X-Trans chromatic aberration correction fits its shift as a
+/// lens's, and its guards also take a correction that grows the color
+/// difference by less than green changes there above its noise,
+/// 2026-12-15. A Bayer or monochrome file, or an X-Trans one with the
+/// correction off, renders as at 8.
+pub const PROCESS: u32 = 9;
 
 /// The process a state the user makes now takes: [`PROCESS`], or in a
 /// test the one it sets for its thread.

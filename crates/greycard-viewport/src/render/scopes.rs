@@ -46,6 +46,7 @@ pub(super) struct EditKey {
     tint: Tint,
     matrix: [[f32; 2]; 2],
     persp: [f32; 2],
+    empty_black: bool,
     plane: (f32, f32),
     frame_origin: (f32, f32),
     frame_size: (f32, f32),
@@ -74,6 +75,7 @@ impl EditKey {
             tint: v.tint,
             matrix: v.matrix,
             persp: v.persp,
+            empty_black: v.empty_black,
             plane: v.plane,
             frame_origin: v.frame_origin,
             frame_size: v.frame_size,
@@ -137,6 +139,11 @@ pub enum Tap {
     AfterCurves,
 }
 
+/// Fresh scope bins returned from [`Renderer::analyze_with_zoom`]:
+/// the scope, the vectorscope radial zoom they were binned at, and the
+/// bin slice itself.
+pub type FreshBins<'a> = (Scope, u32, &'a [u32]);
+
 /// What a read back's bins were taken under: the view's edit, the
 /// scope binned, where in the look (none for its end), the local the
 /// bins are weighed by, and the frame of the source they were taken
@@ -147,9 +154,19 @@ pub enum Tap {
 pub(super) struct Taken {
     key: EditKey,
     scope: Scope,
+    vector_zoom: u32,
     tap: Option<Tap>,
     weigh_by: Option<usize>,
     picture: u64,
+}
+
+impl Taken {
+    /// Whether its bins are weighed by the analysis picture's alpha: a
+    /// mask's coverage, or the picture's share of each pixel of a
+    /// frame that reaches past its edge (`View::weigh_share`).
+    fn weighted(&self) -> bool {
+        self.weigh_by.is_some() || self.key.empty_black
+    }
 }
 
 /// One analysis and its read back: the whole frame drawn small,
@@ -165,8 +182,9 @@ pub(super) struct Readback {
     /// What the read back in flight, or the latest bins, were taken
     /// under.
     taken: Option<Taken>,
-    /// The last bins read, and which scope asked for them.
-    latest: Option<(Scope, Vec<u32>)>,
+    /// The last bins read, the scope that asked for them, and the
+    /// vectorscope radial zoom they were binned at.
+    latest: Option<(Scope, u32, Vec<u32>)>,
     /// `latest` came in since it was last handed out: the bins go to
     /// the window once, or every frame would repaint the scope and the
     /// curve and ask for the next frame, without end.
@@ -234,10 +252,10 @@ impl Readback {
                     let mut bins =
                         bytemuck::cast_slice::<u8, u32>(&data)[..taken.scope.bin_count()].to_vec();
                     drop(data);
-                    if taken.weigh_by.is_some() {
+                    if taken.weighted() {
                         scope::normalize(&mut bins, (t.width() * t.height()) as usize);
                     }
-                    self.latest = Some((taken.scope, bins));
+                    self.latest = Some((taken.scope, taken.vector_zoom, bins));
                     self.fresh = true;
                 }
                 self.staging.unmap();
@@ -265,10 +283,11 @@ impl Readback {
         self.changed = false;
     }
 
-    /// The bins read since the last take, once.
-    fn take_fresh(&mut self) -> Option<(Scope, &[u32])> {
+    /// The bins read since the last take, once, with the scope and
+    /// vectorscope zoom they were taken at.
+    fn take_fresh(&mut self) -> Option<(Scope, u32, &[u32])> {
         if std::mem::take(&mut self.fresh) {
-            self.latest.as_ref().map(|(s, b)| (*s, b.as_slice()))
+            self.latest.as_ref().map(|(s, z, b)| (*s, *z, b.as_slice()))
         } else {
             None
         }
@@ -413,6 +432,22 @@ impl Renderer {
         scope: Scope,
         weigh_by: Option<usize>,
     ) -> (Option<(Scope, &[u32])>, bool) {
+        let (bins, in_flight) = self.analyze_with_zoom(v, scope, weigh_by, 1);
+        (bins.map(|(s, _, b)| (s, b)), in_flight)
+    }
+
+    /// [`Self::analyze`], with a radial zoom factor for the vectorscope
+    /// (`1` for full ±0.5 chroma, `2` for inner ±0.25). Returns the
+    /// zoom the bins were actually taken at alongside the scope and
+    /// bins, so a caller right after a toggle colors previous bins at
+    /// their own zoom.
+    pub fn analyze_with_zoom(
+        &mut self,
+        v: &View,
+        scope: Scope,
+        weigh_by: Option<usize>,
+        vector_zoom: u32,
+    ) -> (Option<FreshBins<'_>>, bool) {
         self.sync_sample(v);
         let weigh_by = weigh_by.filter(|&k| k < v.locals.len().min(MAX_LOCALS));
         // Collect a finished read back, or let a lost one go and
@@ -462,6 +497,11 @@ impl Renderer {
         let taken = Taken {
             key: EditKey::of(v),
             scope,
+            vector_zoom: if scope == Scope::Vector {
+                vector_zoom.max(1)
+            } else {
+                1
+            },
             tap: None,
             weigh_by,
             picture: self.scopes.source_picture,
@@ -491,6 +531,7 @@ impl Renderer {
                 &navigator,
                 &View {
                     weigh_by: None,
+                    weigh_share: false,
                     ..whole
                 },
                 true,
@@ -602,6 +643,7 @@ impl Renderer {
         let taken = Taken {
             key: EditKey::of(&before),
             scope: Scope::Rgb,
+            vector_zoom: 1,
             tap: Some(tap),
             weigh_by,
             picture: self.scopes.source_picture,
@@ -626,7 +668,10 @@ impl Renderer {
         }
         let in_flight = self.scopes.tap.in_flight.is_some();
         (
-            self.scopes.tap.take_fresh().map(|(_, b)| &b[..scope::HIST]),
+            self.scopes
+                .tap
+                .take_fresh()
+                .map(|(_, _, b)| &b[..scope::HIST]),
             in_flight,
         )
     }
@@ -638,6 +683,14 @@ impl Renderer {
     /// describe the picture on screen.
     pub fn another_picture(&mut self) {
         self.scopes.pictures += 1;
+    }
+
+    /// The scopes are on show again after a time nothing drew them:
+    /// the last bins read are handed out once more by the next
+    /// [`Self::analyze`].
+    pub fn show_scopes_again(&mut self) {
+        let main = &mut self.scopes.main;
+        main.fresh = main.latest.is_some();
     }
 
     /// The tapped histogram is not wanted for now (the curve editor
@@ -679,8 +732,8 @@ impl Renderer {
                 scope::COLUMNS as u32,
                 scope::WHEEL as u32,
                 scope::LEVELS as u32,
-                u32::from(taken.weigh_by.is_some()),
-                0,
+                u32::from(taken.weighted()),
+                taken.vector_zoom,
                 0,
                 0,
             ]),
@@ -769,8 +822,10 @@ fn whole_frame(v: &View, weigh_by: Option<usize>, most: u32) -> View {
         center: (iw.floor() / 2.0, ih.floor() / 2.0),
         show_mask: None,
         show_sharpen: false,
+        show_output_sharpen: false,
         mask_alone: false,
         weigh_by,
+        weigh_share: v.empty_black,
         warn: Warn::default(),
         ..v.clone()
     }

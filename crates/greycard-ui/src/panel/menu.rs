@@ -44,7 +44,7 @@ pub(crate) fn menu_change(kind: &str, value: i32) -> Option<Change> {
 
 /// The value every one of `values` has, or -1 when they differ (or
 /// there are none): what the menu checks.
-fn shared(values: impl IntoIterator<Item = i32>) -> i32 {
+pub(crate) fn shared(values: impl IntoIterator<Item = i32>) -> i32 {
     let mut values = values.into_iter();
     let Some(first) = values.next() else {
         return -1;
@@ -301,6 +301,81 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
         app.on_menu_go_to_folder_asked(move || {
             if let Some(app) = app_weak.upgrade() {
                 crate::panel::go_to_folder::go(&state, &app, &worker);
+            }
+        });
+    }
+    {
+        let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
+        app.on_menu_move_to_folder(move || {
+            if let Some(app) = app_weak.upgrade() {
+                crate::panel::move_frames::ask(&app, &state, &worker);
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        app.on_frame_drag_count(move |row| {
+            crate::panel::move_frames::drag_count(&state.borrow(), row)
+        });
+    }
+    {
+        let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
+        app.on_frame_dropped_on_folder(move |source_row, folder_row| {
+            if let Some(app) = app_weak.upgrade() {
+                crate::panel::move_frames::drop_on_folder(
+                    &mut state.borrow_mut(),
+                    &app,
+                    &worker,
+                    source_row,
+                    folder_row,
+                );
+            }
+        });
+    }
+    {
+        let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
+        app.on_frame_dropped_on_root(move |source_row, root_path| {
+            if let Some(app) = app_weak.upgrade() {
+                crate::panel::move_frames::drop_on_root(
+                    &mut state.borrow_mut(),
+                    &app,
+                    &worker,
+                    source_row,
+                    &root_path,
+                );
+            }
+        });
+    }
+    {
+        let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
+        app.on_move_confirm_answered(move |ok| {
+            if let Some(app) = app_weak.upgrade() {
+                crate::panel::move_frames::confirm_answered(
+                    &mut state.borrow_mut(),
+                    &app,
+                    &worker,
+                    ok,
+                );
+            }
+        });
+    }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_frame_drag_spring_root(move |root_path| {
+            if let Some(app) = app_weak.upgrade() {
+                crate::tree::spring_root(
+                    &mut state.borrow_mut(),
+                    &app,
+                    std::path::Path::new(root_path.as_str()),
+                );
+            }
+        });
+    }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_frame_drag_ended(move || {
+            if let Some(app) = app_weak.upgrade() {
+                crate::tree::clear_spring_root(&mut state.borrow_mut(), &app);
             }
         });
     }

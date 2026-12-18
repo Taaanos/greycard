@@ -18,7 +18,7 @@ pub(super) fn later() -> sync::Stamp {
 
 /// A frame with a sidecar saved at 0.25, and that sidecar as a window
 /// reads it.
-fn saved(name: &str) -> (PathBuf, PathBuf, Sidecar) {
+fn saved(name: &str) -> (greycard_core::testing::Scratch, PathBuf, Sidecar) {
     let dir = scratch(name);
     let raw = dir.join("IMG_0001.CR3");
     let mut s = Sidecar::default();
@@ -31,7 +31,10 @@ fn saved(name: &str) -> (PathBuf, PathBuf, Sidecar) {
 
 /// A frame whose sidecar was last written by a build from before
 /// revisions, with `states` exposures, and that sidecar as read.
-fn saved_before_revisions(name: &str, states: &[f32]) -> (PathBuf, PathBuf, Sidecar) {
+fn saved_before_revisions(
+    name: &str,
+    states: &[f32],
+) -> (greycard_core::testing::Scratch, PathBuf, Sidecar) {
     let dir = scratch(name);
     let raw = dir.join("IMG_0001.CR3");
     let mut base = Sidecar::default();
@@ -142,18 +145,22 @@ fn a_save_of_nothing_takes_another_writers_file() {
 /// would write it, nothing joined.
 #[test]
 fn a_false_change_writes_what_a_plain_save_would() {
-    let (dir, raw, mut s) = saved("checked-false");
-    rewrite_same_bytes(&Sidecar::path_for(&raw));
-    let mut plain = s.clone();
-    s.record(exposed(0.5));
-    plain.record(exposed(0.5));
-    assert!(!no_changes(&s, &raw));
-    let checked = s.save_checked(&raw, Placement::Beside, &stamp(200));
-    assert_eq!(checked.unwrap(), Checked::Written);
-    plain.advance(&stamp(200));
-    assert_eq!(s, plain);
-    assert_eq!(Sidecar::load_as_file(&raw).unwrap().unwrap(), plain);
-    greycard_core::testing::remove_dir_retry(&dir);
+    // One clock for the test: the two records each stamp the head's
+    // time, and the sidecars are compared whole.
+    crate::testing::fixed(1_000, "desk", || {
+        let (dir, raw, mut s) = saved("checked-false");
+        rewrite_same_bytes(&Sidecar::path_for(&raw));
+        let mut plain = s.clone();
+        s.record(exposed(0.5));
+        plain.record(exposed(0.5));
+        assert!(!no_changes(&s, &raw));
+        let checked = s.save_checked(&raw, Placement::Beside, &stamp(200));
+        assert_eq!(checked.unwrap(), Checked::Written);
+        plain.advance(&stamp(200));
+        assert_eq!(s, plain);
+        assert_eq!(Sidecar::load_as_file(&raw).unwrap().unwrap(), plain);
+        greycard_core::testing::remove_dir_retry(&dir);
+    });
 }
 
 /// A file from before revisions rewritten with its own bytes while an
@@ -1588,4 +1595,24 @@ fn a_join_never_brings_back_the_laid_stars() {
     {
         assert_eq!(sync::join(a, b).meta.rating, want, "{i}");
     }
+}
+
+/// What a sidecar knows of its file is the same only in a copy of it
+/// handed on unchanged: a read of the same file, equal in every way, is
+/// another knowing, and a save makes a new one.
+#[test]
+fn the_file_known_is_the_same_only_in_a_copy() {
+    let (dir, raw, read) = saved("same-known");
+    let known = read.on_disk.clone().expect("read");
+    let copy = read.clone();
+    assert!(known.same_as(copy.on_disk.as_ref().unwrap()));
+    let again = Sidecar::read_as_file(&Sidecar::path_for(&raw)).unwrap();
+    assert!(!known.same_as(again.on_disk.as_ref().unwrap()));
+    let mut saved = read.clone();
+    saved.record(exposed(0.5));
+    saved
+        .save_checked(&raw, Placement::Beside, &later())
+        .unwrap();
+    assert!(!known.same_as(saved.on_disk.as_ref().unwrap()));
+    greycard_core::testing::remove_dir_retry(&dir);
 }

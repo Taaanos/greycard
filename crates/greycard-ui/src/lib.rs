@@ -7,6 +7,8 @@ pub mod archive;
 pub mod carried;
 pub mod collections;
 pub mod cull;
+#[cfg(test)]
+mod data_for_tests;
 pub mod delete;
 pub mod display;
 pub mod edit_in;
@@ -21,6 +23,7 @@ pub mod import;
 pub mod instance;
 pub mod log;
 pub mod mounts;
+pub mod move_frames;
 pub mod outline;
 pub mod placeholder;
 pub mod rejects;

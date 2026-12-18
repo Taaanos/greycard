@@ -10,22 +10,102 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 
 ## Next
 
-0.14.1: a graphics card that hung or reset under greycard keeps
-working, and what testers report against 0.14.0 is fixed.
+0.15.0: light spreads and a lens blurs in Develop: Bloom, Halation,
+and Diffusion, and a Lens blur by the picture's depth.
 
 - [ ] GPU work that runs past a driver's timeout: an Intel UHD hangs
       seconds after the start, an AMD card resets during a generative
       fill (issue 434, pixls 61420)
-- [ ] The crop dragged under a Rotate angle (issue 439)
-- [ ] A card out of memory that loses no device steps down quietly:
-      today a develop fails with "the worker panicked: wgpu error:
-      Out of Memory" on the status line when a full-size texture has
-      no room (issue 195; Reddit, 2026-12-06, on 0.14.0)
-- [ ] `develop --dng` with `--ai-denoise` writes the learned
-      denoiser's samples: today the DNG is the plain demosaic and only
-      its embedded preview, `--preview`, and `-o` are denoised, with
-      no word that the flag was passed over (issue 433; PR 413 builds
-      it, with the DNG's highlights left unclipped)
+- [ ] A GTX 1060 on NVIDIA's 535 driver freezes the whole machine,
+      twice, each time at the first frame after the viewport's
+      `[OKLAB GAMUT]` shader variant was built (§806, new in 0.14.0;
+      issues 343 and 472). Not reproduced here. The switch is in
+      (`GREYCARD_SHADER_VARIANTS=off`, or `at-once` to build them in
+      the frame): the tester's word on it, then the default
+- [ ] Edit levels 23 and 24 are promised to PRs 619 and 690: before
+      the cut each is merged or its level given up, since a release
+      that knows 27 reads a file at 23 or 24 as its own
+- [ ] The Effects tab's name and key, and its sections' look and
+      words, judged in the app and signed off (§874, §875, §894)
+- [ ] The Library filter's words signed off (§893): about 45 strings,
+      among them "Your photos will not be affected.", where the
+      rest of the window says frames, "Name is already in use by a
+      saved filter.", "Save current filter...", and "Picked"
+- [ ] "Keep the zoom between frames", the setting's name, signed
+      off (§902)
+- [ ] The Film tab's words and key signed off (§911, §917): "FILM",
+      "Film stock" (chosen 2026-12-14, in place of "Negative"), "Paper", "Film" on the tool strip and in a
+      preset's and the history's lines, Shift+F, and the Keys
+      line "Film: the negative and the paper it is printed on, and
+      back"
+- [ ] The film data's words in Settings signed off (§915): "Film and
+      paper stocks for the Film section, from {host}", "Profiles
+      {profiles}; the rest under the repository's {rest}", and the
+      Jobs row's "Downloading film data"
+- [ ] The Navigator's zoom words signed off (§913): "FIT", "FILL",
+      and "Fill" in the level's menu
+- [ ] The `{total}` token's words signed off (§914): "checking the
+      destination for existing frames", "checking {} of {total}:
+      {name}", "The total is checked when import starts.", and the
+      three stops, "an existing file changed after checking; start
+      the import again", "the source changed after checking; start
+      the import again", and "the duplicate check changed; start the
+      import again"
+- [ ] The Library toolbar's and VIEW section's words signed off (§921):
+      "VIEW", "Picture", "Side by side" (used twice), "Pinned", "Tile
+      size", "Double-click opens", "Back to Library", "Last view",
+      and "Pin this photo on the left" and "swap the pinned photo",
+      where the rest of the window says frames
+- [ ] The Import sheet's choices' words signed off (§923): "All
+      files", "Raws only", "Days", "{day}, {n} frames", "no raws
+      here", "reading the capture days; the counts are checked when
+      import starts", and the report's ", {n} frames left out by
+      their days"
+- [ ] The hot pixel repair's words signed off (§924): "Hot pixels",
+      "Off", "Normal", "Aggressive", and the four tooltips, the first "Leave
+      hot and dead photosites as shot"
+- [ ] The vectorscope's target letters signed off (PR 651): "R", "Mg",
+      "B", "Cy", "G", "Yl"
+- [ ] The filmstrip bar's words signed off (§926): "Source: {}", "No
+      folder open", "All frames", "Clear recent folders", "{} of {}
+      frames", "{n} frame", "{n} selected", "{n} criterion in use",
+      "Hide filmstrip", and "Marks"
+- [ ] A failed develop's status line with the sidecar's reason signed
+      off (PR 691): "failed: {message}; {why}"
+- [ ] The demosaic menu's "mimizan" signed off (§927)
+- [ ] The Negative section's words signed off (§937): "NEGATIVE",
+      "Film type", "Black and white negative", "Color negative",
+      "Slide", "A slide is shown as it is.", "Base: sampled", "Base:
+      manual", "Base: fallback", the two "Film base not sampled" lines,
+      "Sample film base", "Base red/green/blue", "Balance
+      red/green/blue", "Plus brightens that channel in the positive.",
+      "Auto black and white points", "Use this base for the roll",
+      "Raw scans and 16-bit TIFFs only.", "Film base", "Black and
+      white points", and the dropper's hint
+- [ ] The Negative section moved into the Film tab, with its guide
+      page (§937)
+- [ ] The Look switch's history words signed off (§938): "Look on",
+      "Look off"
+- [ ] The side panels' words signed off (§939): "LIBRARY", "DEVELOP",
+      "Add, import or save", "Add this folder", "Add a root...", "Take
+      snapshot", "Import preset...", "Save current settings as
+      preset...", and "Add to {}" (read aloud only)
+- [ ] The LOOK section's line under a running fit signed off (PR 708):
+      "Fitting look..."
+- [ ] Background decodes held to the memory the machine has: thumbnails,
+      previews, and edited frames' pictures counted by picture size, so
+      a library of 64 MP scans is not killed for memory (issue 328)
+- [ ] Mimizan stays on the processor where the GPU is the slower of the
+      two: an integrated Radeon took about 20 s against the processor's 7
+      (§935)
+- [ ] The lost-GPU banner's words signed off: the two messages, the
+      button, its tooltip, and Dismiss (§887)
+- [ ] The filter's reasons for a bad value signed off: "iso wants a
+      number, not "high" (value 2 of 3)" and "a rating is 0 to 5
+      stars, not "9"", which the status bar shows after "filter:"
+- [ ] Hierarchical keywords from the slash paths: a tree view of
+      keywords, a place to rename and move them, and a filter on a
+      parent keyword that finds its children (issue 505)
 
 ## Planned
 
@@ -104,7 +184,10 @@ What we mean to build, in no order within a theme.
       With it, a DNG's tone curve offered where the file has no gain
       table, and a GainMap in OpcodeList3 applied after the demosaic:
       Adobe-converted drone DNGs open flat and green without the
-      three (issue 422)
+      three (issue 422; PR 438 builds the tone curve and the
+      GainMap). An Oppo's linear DNG, likely a gain table with no
+      tone curve as a Galaxy's is (§839), wants checking on a file
+      (issue 222)
 - [ ] The monitor's own profile on Windows: read it from WCS, so
       "System" means the display rather than sRGB, as colord does on
       Linux and ColorSync on a Mac (§428). Today the viewport falls
@@ -141,19 +224,11 @@ What we mean to build, in no order within a theme.
       low end leaves the mottling and color noise it asks to keep;
       the default renders as now, other stored values move, so it
       needs a look at renders first
-- [ ] The X-Trans CA correction's shortfall against Bayer's (86% and
-      98% of the error left where Bayer leaves 80% and 90%, §343): the
-      green the resample reads is the limit, a demosaic's green gains
-      0.4-0.9 dB in experiments; a sharper green that uses the red and
-      blue around each site as Markesteijn's first step does, at a
-      cost the correction can carry, then the vote again (the
-      stand-in's 0.77 under-read; a gain and votes on the sites were
-      both measured and not kept); a GPU version if the CPU's 0.65 s
-      becomes what a develop waits on
-- [ ] A per-photo switch for the hot pixel repair in the edit schema,
-      since a misfire (a colored point light one site across on busy
-      texture) has no escape in the editor; only the CLI turns it off
-      (§229)
+- [ ] A sharper green for the X-Trans CA correction's resample, one
+      that uses the red and blue around each site as Markesteijn's
+      first step does: the corner fringes are fitted as a lens now
+      (§925), and the bench's figure against Bayer's (§343) has not
+      been taken again since
 - [ ] A tool for a broad out-of-focus color cast: §61's lavender bokeh
       discs, which the defringe cannot reach because the cast is wider
       than any local mean it takes (§74)
@@ -235,9 +310,18 @@ What we mean to build, in no order within a theme.
       corrupt or crafted raw can take the decode down. Wants raising
       upstream with a bound against the file's length (found fuzzing
       the Canon mode reader, 2026-11-17)
+- [ ] AMaZE's direction weights summed stably: where all four sit
+      near 0 or 1 the sum cancels and a fast-math driver may differ
+      from the reference; it changes renders, so with a process bump
+- [ ] The profiled denoise's inverse just past its pole: a value in
+      the narrow band above it still comes back far too bright;
+      tried first on a real low-noise-floor profile with noisy
+      black, and a process bump if the reach widens
 
 ### Masks, fill, and models
 
+- [ ] A relight: a light placed over the scene by its depth, after
+      Lens blur and on the same plumbing (§870; pixls 61420)
 - [ ] A worker develop beside a running merge shares ONNX Runtime's one
       WebGPU context with the merge's own denoiser, which has no lock of
       its own (§578); a merge's models on the worker's holders, or a
@@ -344,9 +428,34 @@ What we mean to build, in no order within a theme.
 - [ ] ONNX Runtime's WebGPU Conv is wrong for input channel counts
       that are a multiple of 3 but not 12 (§399); report upstream with
       the reproducer under target/rorem/ortbug
+- [ ] A fill for the empty corners of a crop past the picture's
+      edge, made from the picture, where they are black today (§844)
 
 ### Develop tools and film
 
+- [ ] A film simulation, ported from spektrafilm: a negative and a
+      print stock chosen in a Film section, which takes the tone
+      curve's place. The data reader (§878) and the per-pixel
+      model on the CPU, checked against upstream's own renders
+      (§886), its spatial passes, halation, the couplers'
+      spread, grain, glare, and the unsharp mask (§897), and the
+      print's match at mid grey (§905), are in;
+      and a trial on real frames ran (2026-12-13: it reads as
+      film; the ochre yellow-greens and Crystal Archive's cyan
+      blacks are upstream's own). A first cut of the section and its
+      stage is in (§911), the per-pixel model's GPU twin (§909), and
+      the Film tab with the first cut's leftovers paid (§917), and
+      the print on the GPU, spatial passes and all, whole in a drag
+      where the card is quick (§928).
+      Decided 2026-12-13: the print exposure counts from a match
+      of mid grey to our display's, not upstream's meter, and Pro
+      400H prints on Portra Endura by default; an edit records its
+      paper and exposure base from the first change. Our wide blurs leave
+      upstream's at 24 pixels, decided 2026-12-13: the same look
+      at every size over the last percent toward upstream. The
+      data downloads on request from Settings (§915); the author
+      was asked on 2026-12-13 to confirm the three unlabelled
+      files' license
 - [ ] Grain rebuilt to be the best there is (the owner, 2026-11-29,
       who saw light and dark dots, not crystals, at a high Amount and
       Size). Measured against flat-field scans of four stocks: ours
@@ -567,9 +676,9 @@ What we mean to build, in no order within a theme.
       so the Camera chip lists the body twice; a camera JPEG's make
       and model through the same table as a raw's (issue 225,
       2026-11-28)
-
-### Merge: HDR, panorama, and focus stacks
-
+- [ ] Whole folders moved between roots, as frames are (§853): a
+      sequence of frame moves with the subfolders made first, and a
+      name already at the destination asks whether to merge (issue 99)
 - [ ] A focus stack's spill where one or two channels clip, and on
       X-Trans: the hold wants all three at once, about a fifth of a
       blown area, and fires on no X-Trans frame; tell the clip a
@@ -622,17 +731,14 @@ What we mean to build, in no order within a theme.
 
 ### Speed and memory
 
-- [ ] The GPU AMaZE is not the same twice on a real card: on an RTX
-      5070 Ti two runs of one build match on 1035 of 1698 outputs,
-      the differences at x mod 128 in 32 to 63, within the tests'
-      tolerance; bit-exact on the software device. Look for a race
-      or an unset read at the tile columns
 - [ ] A slow GPU, integrated or a 2 GB card, runs the learned models at
       a minute or more a frame and stalls the desktop, at any tile
       (§431): time the first tiles and finish on the CPU below a floor
       (issue 181, discussion 168, issue 341). `GREYCARD_MODELS_CPU`
       keeps the learned models on the CPU meanwhile, for a tester's
-      timing
+      timing. One tester's: on a Zen 3's graphics a LaMa fill takes
+      5.0 s on WebGPU after 5.6 s to open the model, against 1.0 to
+      1.5 s and 0.4 s on its eight cores (pixls 61420, 2026-12-07)
 - [ ] On unified memory the models' guards see no free figure and let
       every model run; count a capped share (issue 181)
 - [ ] On Windows the models' memory guard reads Vulkan's budget while
@@ -675,10 +781,13 @@ What we mean to build, in no order within a theme.
       7 s at 102 MP and 1 s at 24 MP on an M5 (§479): showing it is a
       judgment on those. §270 builds the reduced develop itself, for
       the edited thumbnails
-- [ ] A Clarity or Dehaze move at 102 MP takes 2.2 s and 2.0 s on an
-      M5, nearly all of it the capture sharpen's 20 iterations run
-      again after the move (§479, §480). Sharpen at the viewport's
-      scale while a slider is held, or only what is on screen
+- [ ] A Clarity or Dehaze move at 102 MP took 2.2 s and 2.0 s on an
+      M5, nearly all of it the capture sharpen run again after the
+      move (§479, §480). The one-pass sharpen (§811), the sharpen of
+      what is on screen first (§745), and quicker box filters have
+      been in since: a tester measures 0.64 s a Clarity move at 102
+      MP on an M3 (issue 506). Measure both again on our own Mac
+      and drop this if they hold
 - [ ] The survey's ends for NEF, ARW, RW2 and DNG (§324): the IFD
       chain, EXIF and maker note walked to where they end and read as
       the head, the DNG's directory at its end as the tail, so those
@@ -769,8 +878,8 @@ What we mean to build, in no order within a theme.
       runtime's `libwebgpu_dawn.so` needs 2.38 where the CPU-only
       runtime needs 2.27, so Ubuntu 22.04 (2.35) may have no learned
       tools at all. Fall back to the CPU-only runtime where the
-      bundled one will not load. Reported on 20.04 (issue 294); not
-      tried on 22.04
+      bundled one will not load. Reported on 20.04 (issue 294) and
+      seen on Linux Mint 21.3, glibc 2.35 (issue 343's log)
 - [ ] The hardware greycard needs, said plainly on the install page:
       the GPU it wants, and what a machine without one gets (issue
       288)
@@ -817,17 +926,19 @@ What we mean to build, in no order within a theme.
 - [ ] Split symbols kept for each release, so a stripped build's
       backtrace can be named (review, 2026-11-11; the read-only tokens
       and SHA256SUMS are §657)
-- [ ] The ARM64 Linux leg's first run: by hand from master before
-      a tag; then a tester's word on a Raspberry Pi 5 (Vulkan on
-      v3dv, its largest texture, the runtime's processor floor);
-      a time limit on tentative legs once the expression is linted
-      (issue 236)
+- [ ] ARM64 Linux, shipped since 0.14.0 and no longer tentative: a
+      tester's word on a Raspberry Pi 5 (Vulkan on v3dv, its largest
+      texture, the runtime's processor floor); a time limit on
+      tentative legs once the expression is linted (issue 236)
 - [ ] SignPath's padded version check changed for a version that is
       not six characters long (1.0.0), in `packaging/signpath` and in
       SignPath's copies (§732)
 
 ### The interface
 
+- [ ] A crop that cannot stay about its own center under Angle or the
+      tilts jumps to the frame's middle; step it toward the center
+      instead (PR 336, discussion 149)
 - [ ] The note of edits not saved is out of sight in the lightbox,
       with every pane hidden, and in the grid while an import's line
       shows; so is the archive's note beside it
@@ -852,12 +963,10 @@ What we mean to build, in no order within a theme.
       developed preview the thumbnails keep so it costs no second
       develop; a frame menu entry and a key to pin the current frame,
       the compare's split, replaced by pinning another, cleared by the
-      key again, kept across frame changes and not across runs; the
-      frame's own Original as the reference too, for a before and
-      after side by side. Asked for to match color and exposure
-      across frames (issue 339; pixls, 2026-12-02). A divider dragged
-      across one picture, before on one side and after on the other,
-      is the same view's second layout (issue 339, 2026-12-03). The full version,
+      key again, kept across frame changes and not across runs.
+      Asked for to match color and exposure across frames (issue
+      339; pixls, 2026-12-02). The frame's own Original beside the
+      edit, side by side or split, is there since §863. The full version,
       the reference redeveloped at the viewport's size and following
       a proof, waits for someone to ask
 - [ ] A menu bar: File, Edit, View, Frame and Help through Slint's
@@ -967,9 +1076,6 @@ Blocked on something outside the code: a file, a hand run, an upstream answer. E
       turns hue with one; the op in AgX's place takes about 5% of
       chroma from saturated colors with no look at all. Left as it is
       until a frame of the owner's clips under a look
-- [ ] Ricoh GR in camera match: the Image Control read from the
-      DNG's maker note; waits on the reporter's DNG and JPEG pairs
-      (issue 377)
 - [ ] Leica in camera match, the rest: other bodies than the M11
       (an M11-P, M11-D, SL3, or Q3 frame in two styles would say
       whether their notes read the same), and a film style's Contrast
@@ -1032,12 +1138,10 @@ Blocked on something outside the code: a file, a hand run, an upstream answer. E
 - [ ] The sharpen's corner radius offset. Waits on a per-lens notion (§21)
 - [ ] Segment highlights' rebuild modes. Waits on a frame that shows the
       need (§13o)
-- [ ] Nikon High Efficiency, after the build feature (§266): Adobe
-      DNG Converter's decode of the eleven frames against ours, which
-      settles the curve above 1000 DN and the 3% magenta midtones;
-      the report on dnglab/dnglab#835; the decoder read against the
-      standard (§176); HE* from a Z8 or Z9. Waits on a Windows or Mac
-      machine for the converter
+- [ ] Nikon High Efficiency, after the stream's own curve (§867):
+      Adobe DNG Converter's decode of our frames against ours, as a
+      check of our own; HE* from a Z8 or Z9. Waits on a Windows or
+      Mac machine for the converter
 - [ ] Nikon High Efficiency in the published builds: the JPEG XS
       patent pool charges per copy and exempts nothing (§176); the
       macOS system decoder is the one way around it, and a slim one:

@@ -20,7 +20,7 @@ use greycard_edit::look::{self, Entry};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::delete::{self, Deleted, Doomed, How, Offer, TRASH_SUPPORTED};
-use crate::panel::assets::show_looks;
+use crate::panel::assets::show_looks_again;
 use crate::{App, Shared, State, tr};
 
 /// The sheet's question while it is up.
@@ -269,6 +269,9 @@ pub(crate) fn ask(st: &mut State, app: &App) {
         st.sheets.trash_refused.contains(&canonical),
     );
     let counted = uses(st, &name);
+    // The files that go, by name, always: one file alone as well, so
+    // what reaches the trash is read before it is sent. The folder
+    // they are in is the editor's own.
     let names: Vec<slint::SharedString> = files
         .iter()
         .filter_map(|f| f.file_name())
@@ -307,7 +310,10 @@ pub(crate) fn ask(st: &mut State, app: &App) {
         )
     } else {
         (
-            tr!("Remove the look {shown}?", shown = shown),
+            tr!(
+                "Remove the look {shown}?",
+                shown = crate::panel::name_mark(&shown)
+            ),
             uses_line(counted.named, counted.unread.len(), &place),
         )
     };
@@ -575,7 +581,7 @@ pub(crate) fn land(st: &mut State, app: &App, done: Done) {
     st.develop.looks = list_in(store());
     greycard_edit_io::looks::forget();
     st.develop.look_for = None;
-    show_looks(st, &st.develop.edit.look_lut, app);
+    show_looks_again(st, app);
     crate::edited::looks_moved(st);
     app.window().request_redraw();
 }
@@ -614,6 +620,7 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+    use crate::panel::assets::show_looks;
     use crate::testing::{LOOK_STORE, click, press, state_for, window};
     use slint::Model;
     use slint::platform::Key;
@@ -727,7 +734,10 @@ mod tests {
         app.set_look_name("Film/Kodak/Neon".into());
         ask(&mut state.borrow_mut(), &app);
         assert!(app.get_look_remove_open());
-        assert_eq!(app.get_look_remove_title(), "Remove the look Neon?");
+        assert_eq!(
+            crate::panel::unmarked(app.get_look_remove_title()),
+            "Remove the look Neon?"
+        );
         answered(&mut state.borrow_mut(), &app, 1);
         let job = SENT.with(|s| s.borrow_mut().pop()).unwrap();
         let done = job.run_with(|paths| {
@@ -747,6 +757,31 @@ mod tests {
             .map(|e| e.name.clone())
             .collect();
         assert!(left.contains(&"Film/Kodak/Gold".to_string()), "{left:?}");
+        LOOK_STORE.with(|s| *s.borrow_mut() = None);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A look of one file names it all the same: what goes to the
+    /// trash is listed before it goes.
+    #[test]
+    fn one_file_alone_is_listed() {
+        let dir = scratch("one");
+        let store = store_of(&dir);
+        table(&store, "Gold.cube", &[]);
+        LOOK_STORE.with(|s| *s.borrow_mut() = Some(store.clone()));
+        let app = window(2);
+        let (state, _worker) = state_for(&app, crate::testing::folder(2));
+        state.borrow_mut().window.deletes_allowed = true;
+        app.set_look_name("Gold".into());
+        ask(&mut state.borrow_mut(), &app);
+        assert!(app.get_look_remove_open());
+        let listed: Vec<String> = app
+            .get_look_remove_files()
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(listed, ["Gold.cube"]);
+        answered(&mut state.borrow_mut(), &app, 0);
         LOOK_STORE.with(|s| *s.borrow_mut() = None);
         crate::testing::remove_dir_retry(&dir);
     }
@@ -817,6 +852,7 @@ mod tests {
         let (state, _worker) = state_for(&app, crate::testing::folder(5));
         let mut st = state.borrow_mut();
         let named = |n: &str| greycard_edit::look::LookLut {
+            enabled: true,
             lut: greycard_edit::look::LutChoice::Named(n.into()),
             strength: 1.0,
         };
@@ -859,6 +895,7 @@ mod tests {
                 let mut e = sidecar.current().clone();
                 {
                     e.look_lut = greycard_edit::look::LookLut {
+                        enabled: true,
                         lut: greycard_edit::look::LutChoice::Named(
                             if i == 1 { "Mono" } else { "Neon" }.into(),
                         ),
@@ -970,6 +1007,7 @@ mod tests {
             st.develop.looks = list_in(Some(store.clone()));
             st.current = Some(0);
             st.develop.edit.look_lut = greycard_edit::look::LookLut {
+                enabled: true,
                 lut: greycard_edit::look::LutChoice::Named("Neon".into()),
                 strength: 1.0,
             };
@@ -996,7 +1034,10 @@ mod tests {
             assert!(app.get_look_remove_open());
         };
         remove(&app);
-        assert_eq!(app.get_look_remove_title(), "Remove the look Neon?");
+        assert_eq!(
+            crate::panel::unmarked(app.get_look_remove_title()),
+            "Remove the look Neon?"
+        );
         assert!(app.get_look_remove_uses().contains("in this folder"));
         let listed: Vec<String> = app
             .get_look_remove_files()
@@ -1014,11 +1055,10 @@ mod tests {
         press(&app, Key::Escape);
         assert!(!app.get_look_remove_open());
         assert!(SENT.with(|s| s.borrow().is_empty()));
-        let toggles = Rc::new(RefCell::new(0));
-        let seen = toggles.clone();
-        app.on_cull_toggled(move || *seen.borrow_mut() += 1);
-        press(&app, "c");
-        assert_eq!(*toggles.borrow(), 1);
+        let was_grid = app.get_grid_open();
+        press(&app, "g");
+        assert_ne!(app.get_grid_open(), was_grid);
+        press(&app, "d");
 
         // Return: yes, once; a second Return reaches nothing.
         remove(&app);

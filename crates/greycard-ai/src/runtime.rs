@@ -45,8 +45,8 @@ use ort::session::Session;
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 
 mod dylib;
-mod on_card;
-mod record;
+pub(crate) mod on_card;
+pub(crate) mod record;
 
 #[cfg(test)]
 pub(crate) use on_card::flag_lock;
@@ -451,22 +451,43 @@ fn webgpu_adapter_identity() -> Option<String> {
     webgpu_adapter().map(|a| a.identity.clone())
 }
 
-/// Whether the WebGPU adapter shares the machine's memory: an
-/// integrated GPU as wgpu reports it, or any Apple silicon Mac, whose
-/// GPU is on the same memory however the backend names it; `false`
-/// for a discrete or virtual card. `None` when no adapter answers or
-/// the one that does is a CPU or of no known type. On a machine with
-/// two GPUs this follows wgpu's choice of adapter, which may not be
-/// ONNX Runtime's, the same guess the adapter's identity makes.
-pub fn webgpu_unified() -> Option<bool> {
+/// What kind of GPU the WebGPU adapter is, for what its memory and its
+/// driver's watchdog allow ([`webgpu_adapter_kind`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterKind {
+    /// A card with memory of its own: a discrete or virtual GPU.
+    Card,
+    /// An integrated GPU on the machine's memory, not Apple silicon: a
+    /// PC's AMD or Intel one, or an Intel Mac's. Weak beside a card,
+    /// and its driver resets it when one piece of work runs too long.
+    Integrated,
+    /// Apple silicon, whose GPU is on the machine's memory however the
+    /// backend names it.
+    AppleSilicon,
+}
+
+impl AdapterKind {
+    /// Whether the GPU shares the machine's memory.
+    pub fn unified(self) -> bool {
+        self != AdapterKind::Card
+    }
+}
+
+/// The kind of the WebGPU adapter: Apple silicon on any Apple silicon
+/// Mac, else as wgpu reports the adapter's type. `None` when no
+/// adapter answers or the one that does is a CPU or of no known type.
+/// On a machine with two GPUs this follows wgpu's choice of adapter,
+/// which may not be ONNX Runtime's, the same guess the adapter's
+/// identity makes.
+pub fn webgpu_adapter_kind() -> Option<AdapterKind> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Some(true);
+        return Some(AdapterKind::AppleSilicon);
     }
     #[cfg(webgpu_ep)]
     {
         match webgpu_adapter()?.device_type {
-            wgpu::DeviceType::IntegratedGpu => Some(true),
-            wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::VirtualGpu => Some(false),
+            wgpu::DeviceType::IntegratedGpu => Some(AdapterKind::Integrated),
+            wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::VirtualGpu => Some(AdapterKind::Card),
             wgpu::DeviceType::Cpu | wgpu::DeviceType::Other => None,
         }
     }
@@ -474,6 +495,13 @@ pub fn webgpu_unified() -> Option<bool> {
     {
         None
     }
+}
+
+/// Whether the WebGPU adapter shares the machine's memory: an
+/// integrated GPU or Apple silicon ([`webgpu_adapter_kind`]); `false`
+/// for a discrete or virtual card, `None` where the kind is not known.
+pub fn webgpu_unified() -> Option<bool> {
+    webgpu_adapter_kind().map(AdapterKind::unified)
 }
 
 /// Whether the WebGPU adapter's shaders take 16-bit floats, with its
@@ -1051,17 +1079,42 @@ pub fn fetchable() -> Option<&'static crate::Runtime> {
 
 type Decision = std::result::Result<dylib::Found, Unavailable>;
 
-/// The decision, made once a process and again by [`refresh`]: each
-/// is kept for the rest of the process (a few bytes, made at most once
-/// for each fetch), so `status` can hand out a reference to it.
-static DECIDED: RwLock<Option<&'static Decision>> = RwLock::new(None);
+/// The decision, made once a process and again by [`refresh`] or for
+/// another folder chosen for the models, with the choice it was made
+/// under ([`crate::store::user_folder_generation`]): each is kept for
+/// the rest of the process (a few bytes, made at most once for each
+/// fetch or choice), so `status` can hand out a reference to it.
+static DECIDED: RwLock<Option<(u64, &'static Decision)>> = RwLock::new(None);
 
+/// The decision as it stands: made again where the folder for the
+/// models was chosen since, so a CPU-only runtime fetched into the store
+/// is looked for where the store is, whichever was read first. Not once
+/// a library is loaded: that one is the process's.
 fn probed() -> &'static Decision {
-    if let Some(decided) = *DECIDED.read().unwrap_or_else(|e| e.into_inner()) {
+    let now = crate::store::user_folder_generation();
+    if let Some((at, decided)) = *DECIDED.read().unwrap_or_else(|e| e.into_inner())
+        && (at == now || LOADED.get().is_some())
+    {
         return decided;
     }
     let mut decided = DECIDED.write().unwrap_or_else(|e| e.into_inner());
-    decided.get_or_insert_with(|| Box::leak(Box::new(dylib::probe())))
+    match *decided {
+        Some((at, d)) if at == now || LOADED.get().is_some() => d,
+        _ => {
+            let fresh: &'static Decision = Box::leak(Box::new(dylib::probe()));
+            *decided = Some((now, fresh));
+            fresh
+        }
+    }
+}
+
+/// The choice of folder the decision was last made under.
+#[cfg(test)]
+fn decided_under() -> Option<u64> {
+    DECIDED
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .map(|(at, _)| at)
 }
 
 /// Decide again, for a CPU-only runtime just fetched into the store to
@@ -1071,7 +1124,8 @@ fn probed() -> &'static Decision {
 pub fn refresh() -> std::result::Result<&'static Path, &'static Unavailable> {
     if LOADED.get().is_none() {
         let fresh: &'static Decision = Box::leak(Box::new(dylib::probe()));
-        *DECIDED.write().unwrap_or_else(|e| e.into_inner()) = Some(fresh);
+        let now = crate::store::user_folder_generation();
+        *DECIDED.write().unwrap_or_else(|e| e.into_inner()) = Some((now, fresh));
     }
     status()
 }
@@ -1417,6 +1471,9 @@ pub fn open_fixed(
     }
     let build = record::build_fingerprint(providers);
     let shape = record::shape(fixed);
+    // Where the outcomes are written: the user's store as it is at the
+    // write, should the folder be chosen again while this loads.
+    let held_root = remember.map(|r| crate::store::HeldRoot::new(r.store_root));
     // Read once, lazily, and only with `remember` set: for a list that
     // races, to see whether the race is settled, and otherwise for a
     // provider whose adapter could be named.
@@ -1512,9 +1569,21 @@ pub fn open_fixed(
             // Nothing changed since the entry already on disk: not
             // worth a write, and not worth racing another process
             // over one.
-            if record::find(entries, r.hash, provider) != Some(&entry) {
-                record::upsert(entries, entry);
-                record::write(r.store_root, entries);
+            let root = held_root.as_ref().map(|h| h.now());
+            match root.filter(|root| root != r.store_root) {
+                Some(root) => {
+                    let mut there = record::read(&root);
+                    if record::find(&there, r.hash, provider) != Some(&entry) {
+                        record::upsert(&mut there, entry);
+                        record::write(&root, &there);
+                    }
+                }
+                None => {
+                    if record::find(entries, r.hash, provider) != Some(&entry) {
+                        record::upsert(entries, entry);
+                        record::write(r.store_root, entries);
+                    }
+                }
             }
         }
         match outcome {
@@ -1927,6 +1996,31 @@ fn first_line(s: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where ONNX Runtime comes from is decided again for a folder
+    /// chosen for the models after the first decision, so a CPU-only
+    /// runtime in that folder is found whichever was read first, at
+    /// the start or mid-session.
+    #[test]
+    fn the_runtime_is_looked_for_in_the_folder_chosen_since() {
+        let _ = status();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/tmp/runtime-chosen");
+        let choice = crate::store::choose_user_folder_for_test(Some(dir));
+        let now = crate::store::user_folder_generation();
+        let _ = status();
+        if LOADED.get().is_none() {
+            assert_eq!(decided_under(), Some(now));
+        }
+        drop(choice);
+        let _ = status();
+        if LOADED.get().is_none() {
+            assert_eq!(
+                decided_under(),
+                Some(crate::store::user_folder_generation())
+            );
+        }
+    }
 
     /// The card's free memory, where the backend says it, is no more
     /// than its whole memory; unified memory, a CPU adapter (lavapipe),

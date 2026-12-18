@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-ai"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "ash",
  "dirs 7.0.0",
@@ -1990,6 +1990,7 @@ dependencies = [
  "ort",
  "pollster",
  "rayon",
+ "same-file",
  "serde",
  "serde_json",
  "sha2",
@@ -2001,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-bench"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2016,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-cli"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2039,10 +2040,13 @@ dependencies = [
 
 [[package]]
 name = "greycard-core"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "flate2",
+ "half",
  "image",
+ "jxl-oxide",
+ "libc",
  "libloading 0.9.1",
  "libm",
  "log",
@@ -2053,6 +2057,7 @@ dependencies = [
  "rawler",
  "rayon",
  "roxmltree",
+ "rustfft",
  "serde_json",
  "thiserror 2.0.21",
  "tiff",
@@ -2062,13 +2067,12 @@ dependencies = [
 
 [[package]]
 name = "greycard-edit"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "blake3",
  "dirs 7.0.0",
  "gethostname",
  "greycard-core",
- "libc",
  "log",
  "rawcolor",
  "serde",
@@ -2079,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-edit-io"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "blake3",
  "dirs 7.0.0",
@@ -2093,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-engine"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2105,6 +2109,7 @@ dependencies = [
  "greycard-core",
  "greycard-edit",
  "greycard-edit-io",
+ "greycard-film",
  "greycard-gpu",
  "greycard-lens",
  "greycard-library",
@@ -2121,13 +2126,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "greycard-film"
+version = "0.14.1"
+dependencies = [
+ "dirs 7.0.0",
+ "greycard-core",
+ "half",
+ "image",
+ "libm",
+ "log",
+ "rawcolor",
+ "rayon",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "greycard-gpu"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "bytemuck",
  "greycard-core",
+ "greycard-film",
  "half",
+ "libm",
  "log",
  "naga",
  "pollster",
@@ -2138,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-i18n-probe"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "i-slint-backend-testing",
  "slint",
@@ -2147,7 +2172,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-lens"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "bzip2",
  "dirs 7.0.0",
@@ -2161,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-library"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2183,16 +2208,17 @@ dependencies = [
 
 [[package]]
 name = "greycard-match"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "greycard-core",
+ "rayon",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "greycard-render"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2211,7 +2237,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-slint"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "slint",
  "slint-build",
@@ -2219,7 +2245,7 @@ dependencies = [
 
 [[package]]
 name = "greycard-ui"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2278,11 +2304,11 @@ dependencies = [
 
 [[package]]
 name = "greycard-version"
-version = "0.14.0"
+version = "0.14.1"
 
 [[package]]
 name = "greycard-viewport"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -4473,7 +4499,7 @@ dependencies = [
 
 [[package]]
 name = "ort-dylib"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "find-msvc-tools",
@@ -4799,6 +4825,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "primal-check"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc0d895b311e3af9902528fbb8f928688abbd95872819320517cc24ca6b2bd08"
+dependencies = [
+ "num-integer",
+]
+
+[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4908,7 +4943,7 @@ checksum = "1839c82df8c23135a69c027587efada55602a7311af4b5849313062f831630ca"
 [[package]]
 name = "rawler"
 version = "0.8.0"
-source = "git+https://github.com/jessolmstead/dnglab?rev=2d76ad5664d628bb3af8249aad90ae406360a0da#2d76ad5664d628bb3af8249aad90ae406360a0da"
+source = "git+https://github.com/jessolmstead/dnglab?rev=227dbe575328bcd6dcca7990e2c38657b869734d#227dbe575328bcd6dcca7990e2c38657b869734d"
 dependencies = [
  "backtrace",
  "bitstream-io",
@@ -5208,6 +5243,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustfft"
+version = "6.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21db5f9893e91f41798c88680037dba611ca6674703c1a18601b01a72c8adb89"
+dependencies = [
+ "num-complex",
+ "num-integer",
+ "num-traits",
+ "primal-check",
+ "strength_reduce",
+ "transpose",
+]
+
+[[package]]
 name = "rustix"
 version = "0.38.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5352,9 +5401,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -5746,6 +5795,12 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "strength_reduce"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe895eb47f22e2ddd4dabc02bce419d2e643c8e3b585c78158b349195bc24d82"
 
 [[package]]
 name = "strict-num"
@@ -6219,6 +6274,16 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
+]
+
+[[package]]
+name = "transpose"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad61aed86bc3faea4300c7aee358b4c6d0c8d6ccc36524c96e4c92ccf26e77e"
+dependencies = [
+ "num-integer",
+ "strength_reduce",
 ]
 
 [[package]]
