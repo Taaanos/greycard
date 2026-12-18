@@ -3053,7 +3053,7 @@ fn cpu_op(
         }
         Stage::Warp(options) => match &mut st.buf {
             Buf::Camera { prepared, rgb } => {
-                let limit = [prepared.ceiling * prepared.headroom; 3];
+                let limit = prepared.warp_limit();
                 apply_post_ops(
                     rgb,
                     prepared.width,
@@ -3069,7 +3069,7 @@ fn cpu_op(
                 network,
                 plain,
             } => {
-                let limit = [prepared.ceiling * prepared.headroom; 3];
+                let limit = prepared.warp_limit();
                 apply_post_ops(
                     network,
                     prepared.width,

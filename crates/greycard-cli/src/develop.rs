@@ -781,8 +781,14 @@ fn develop_learned_with_answer(
 /// vignetting stands down for a file with gain maps, so a develop that
 /// left them out would correct the shading nowhere.
 fn warp_answer(frame: &RawFrame, prepared: &greycard_core::develop::Prepared, rgb: &mut Vec<f32>) {
-    let limit = [prepared.ceiling * prepared.headroom; 3];
-    apply_dng_warps(frame, rgb, prepared.width, prepared.height, 1, limit);
+    apply_dng_warps(
+        frame,
+        rgb,
+        prepared.width,
+        prepared.height,
+        1,
+        prepared.warp_limit(),
+    );
 }
 
 /// Whether two prepares give the network the same input: the mosaic to

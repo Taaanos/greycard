@@ -187,7 +187,7 @@ fn develop_prepared_binned(
     bin: usize,
 ) -> Result<Reduced> {
     let full = oriented((prepared.width, prepared.height), prepared.orientation);
-    let limit = [prepared.ceiling * prepared.headroom; 3];
+    let limit = prepared.warp_limit();
     if bin == 1 {
         let (mut rgb, dual, denoise) = demosaic_prepared(&prepared, settings)?;
         super::apply_dng_warps(frame, &mut rgb, prepared.width, prepared.height, 1, limit);

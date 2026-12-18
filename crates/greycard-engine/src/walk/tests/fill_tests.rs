@@ -392,7 +392,7 @@ fn a_files_warp_moves_the_filled_picture() {
         h,
         options.area,
         1,
-        [prepared.ceiling * prepared.headroom; 3],
+        prepared.warp_limit(),
         &options.ops,
     );
     let want = core_develop::finish(prepared, rgb, dual, denoised, &settings).unwrap();

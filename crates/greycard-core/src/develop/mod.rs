@@ -570,6 +570,9 @@ pub struct Prepared {
     /// reconstruction's clips and the cut after it are this many times
     /// the gains.
     pub headroom: f32,
+    /// Whether the samples were cut at the ceiling after the gains:
+    /// every prepare but [`prepare_unclipped`]'s.
+    pub clipped: bool,
     /// The mosaic the chromatic aberration correction is measured on,
     /// when it is not `samples`: the frame as it develops without its
     /// headroom, kept from the prepare until the correction lets it go
@@ -610,6 +613,20 @@ impl Prepared {
     /// gains, transformed for them. `None` when it was not measured.
     pub fn noise_model(&self) -> Option<noise::NoiseModel> {
         self.noise.map(|e| e.model.after_gains(self.gains))
+    }
+
+    /// The limit the file's gain maps hold each camera channel to
+    /// ([`apply_dng_warps`]): the cut's level when the samples were
+    /// cut, else each channel's own balanced clip, its gain, as
+    /// [`demosaic`] holds them. Under the largest gain alone, a channel
+    /// that saturated below it would not be held, and a map's gain
+    /// under one would take it off its clip.
+    pub fn warp_limit(&self) -> [f32; 3] {
+        if self.clipped {
+            [self.ceiling * self.headroom; 3]
+        } else {
+            self.gains
+        }
     }
 }
 
@@ -838,6 +855,7 @@ fn prepare_inner(
         noise,
         ceiling,
         headroom,
+        clipped: clip,
         ca_reference,
         highlights: stats,
         segments: segment_stats,
@@ -1132,7 +1150,7 @@ pub fn develop_with(
 ) -> Result<Developed> {
     let prepared = prepare_with(frame, settings, false, ca)?;
     let (mut rgb, dual, denoise) = demosaic_prepared(&prepared, settings)?;
-    let limit = [prepared.ceiling * prepared.headroom; 3];
+    let limit = prepared.warp_limit();
     apply_dng_warps(frame, &mut rgb, prepared.width, prepared.height, 1, limit);
     finish(prepared, rgb, dual, denoise, settings)
 }
@@ -2382,6 +2400,48 @@ pub(crate) mod tests {
         );
         let corner = px(&dev, 23, 23);
         assert!(corner.iter().all(|v| close(*v, 1.0)), "corner {corner:?}");
+    }
+
+    /// A merge's prepare is unclipped: its ceiling is the largest gain,
+    /// where each channel clips at its own. The file's gain maps hold
+    /// each channel at its own clip, as [`demosaic`] does, so a sample
+    /// the sensor saturated stays at its clip under a gain below one;
+    /// held at the largest gain, it would fall under its clip and read
+    /// as unclipped. A clipped prepare holds all three at its cut.
+    #[test]
+    fn an_unclipped_prepare_holds_each_channel_at_its_own_clip() {
+        let settings = DevelopSettings {
+            highlights: HighlightMode::Clip,
+            hot_pixels: None,
+            chromatic_aberration: None,
+            ..Default::default()
+        };
+        let mut frame = flat_frame();
+        let mut map = crate::opcodes::even_map(4, 4, 1, 1, |_, _| 0.8);
+        map.planes = 3;
+        frame.dng.post = vec![crate::opcodes::PostOp::GainMap(map)];
+        let prepared = prepare_unclipped(&frame, &settings, false).unwrap();
+        assert!(!prepared.clipped);
+        assert_eq!(prepared.gains, [2.0, 1.0, 4.0]);
+        assert_eq!(prepared.ceiling, 4.0);
+        assert_eq!(prepared.warp_limit(), prepared.gains);
+        // Each channel saturated at its balanced clip, then a grey
+        // under every clip.
+        let mut rgb = vec![2.0, 1.0, 4.0, 0.5, 0.5, 0.5];
+        apply_dng_warps(&frame, &mut rgb, 2, 1, 1, prepared.warp_limit());
+        assert_eq!(&rgb[..3], &[2.0, 1.0, 4.0], "the clips are held");
+        assert!(rgb[3..].iter().all(|v| close(*v, 0.4)), "{rgb:?}");
+        // The largest gain alone as the limit lets red and green fall.
+        let mut loose = vec![2.0, 1.0, 4.0];
+        apply_dng_warps(&frame, &mut loose, 1, 1, 1, [prepared.ceiling; 3]);
+        assert!(loose[0] < 2.0 && loose[1] < 1.0, "{loose:?}");
+
+        let clipped = prepare(&frame, &settings, false).unwrap();
+        assert!(clipped.clipped);
+        assert_eq!(
+            clipped.warp_limit(),
+            [clipped.ceiling * clipped.headroom; 3]
+        );
     }
 
     /// A DNG's sample maps go on the linear samples: a polynomial of
