@@ -751,7 +751,7 @@ fn develop_learned_with_answer(
         let prepared = prepare(frame, settings, true)?;
         let same = same_input(&prepared, &dng_prepared);
         drop(dng_prepared);
-        let rgb = if same {
+        let mut rgb = if same {
             dng_rgb
         } else {
             drop(dng_rgb);
@@ -766,12 +766,23 @@ fn develop_learned_with_answer(
             );
             answer(&prepared)?
         };
+        warp_answer(frame, &prepared, &mut rgb);
         Ok((finish(prepared, rgb, None, None, settings)?, Some(camera)))
     } else {
         let prepared = prepare(frame, settings, true)?;
-        let rgb = answer(&prepared)?;
+        let mut rgb = answer(&prepared)?;
+        warp_answer(frame, &prepared, &mut rgb);
         Ok((finish(prepared, rgb, None, None, settings)?, None))
     }
+}
+
+/// The file's gain maps and warps on the network's answer, as core's
+/// develop runs them between its demosaic and its finish: the profile's
+/// vignetting stands down for a file with gain maps, so a develop that
+/// left them out would correct the shading nowhere.
+fn warp_answer(frame: &RawFrame, prepared: &greycard_core::develop::Prepared, rgb: &mut Vec<f32>) {
+    let limit = [prepared.ceiling * prepared.headroom; 3];
+    apply_dng_warps(frame, rgb, prepared.width, prepared.height, 1, limit);
 }
 
 /// Whether two prepares give the network the same input: the mosaic to
@@ -2686,5 +2697,54 @@ mod tests {
         let (_, camera) =
             develop_learned_with_answer(&frame, &settings, true, &mut answer).unwrap();
         assert_eq!(&camera.unwrap().data[..3], &[1.0, 1.0, 1.0]);
+    }
+
+    /// The learned path runs the file's gain maps on the network's
+    /// answer, as core's develop does on its demosaic: the profile's
+    /// vignetting stands down for such a file, so leaving them out
+    /// corrects the shading nowhere. A map of one and a half over the
+    /// whole frame lifts every sample by it, with a DNG or without.
+    #[test]
+    fn the_learned_path_runs_the_files_gain_maps() {
+        use greycard_core::opcodes::{GainMap, PostOp};
+        let plain = flat_frame();
+        let mut shaded = plain.clone();
+        shaded.dng.post = vec![PostOp::GainMap(GainMap {
+            top: 0,
+            left: 0,
+            bottom: 16,
+            right: 16,
+            plane: 0,
+            planes: 3,
+            row_pitch: 1,
+            col_pitch: 1,
+            points_v: 1,
+            points_h: 1,
+            spacing_v: 1.0,
+            spacing_h: 1.0,
+            origin_v: 0.0,
+            origin_h: 0.0,
+            map_planes: 1,
+            gains: vec![1.5],
+        })];
+        let settings = DevelopSettings {
+            chromatic_aberration: None,
+            ..DevelopSettings::default()
+        };
+        let lifted = |got: &[f32], want: &[f32], how: &str| {
+            assert_eq!(got.len(), want.len());
+            for (i, (g, w)) in got.iter().zip(want).enumerate() {
+                assert!(
+                    (g - 1.5 * w).abs() <= 1e-4 * w.abs().max(1.0),
+                    "{how}: sample {i} is {g}, want {}",
+                    1.5 * w
+                );
+            }
+        };
+        let base = develop_alone(&plain, &settings);
+        assert!(base.data.iter().any(|v| *v > 0.01), "a picture to lift");
+        lifted(&develop_alone(&shaded, &settings).data, &base.data, "alone");
+        let (with_dng, _, _) = develop_with_dng(&shaded, &settings);
+        lifted(&with_dng.image.data, &base.data, "with a DNG");
     }
 }
