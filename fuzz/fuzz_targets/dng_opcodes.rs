@@ -1,10 +1,11 @@
 //! A DNG's opcode list, read as each of the three lists and what it
 //! asks applied to a small buffer: the gain maps and the sample maps to
 //! one plane and three, the bad photosites to a mosaic and to a
-//! monochrome plane, the warps to RGB. Never a panic, and samples that
-//! start between 0 and 1 stay finite, the sample maps' within 0 and 1.
-//! The first four bytes place the buffer in the lists' image; the rest
-//! is the list.
+//! monochrome plane, the third list's gain maps and warps to RGB, binned
+//! and not, under a limit and under one that is no number. Never a
+//! panic, and samples that start between 0 and 1 stay finite, the
+//! sample maps' within 0 and 1. The first four bytes place the buffer
+//! in the lists' image; the rest is the list.
 #![no_main]
 
 use greycard_core::develop::bad_pixels::{mark_listed, repair};
@@ -66,4 +67,9 @@ fuzz_target!(|data: &[u8]| {
     let mut binned = start(4 * 3 * 3);
     apply_post_ops(&mut binned, 4, 3, at, 2, [1.5; 3], &read.post);
     assert!(binned.iter().all(|s| s.is_finite()), "{binned:?}");
+
+    let mut unheld = start(width * height * 3);
+    let limit = [f32::NAN, f32::INFINITY, -1.0];
+    apply_post_ops(&mut unheld, width, height, at, 1, limit, &read.post);
+    assert!(unheld.iter().all(|s| s.is_finite()), "{unheld:?}");
 });
