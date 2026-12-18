@@ -1231,12 +1231,13 @@ mod tests {
 
     /// `OpcodeList3` is read with at most [`MAX_POST_GAIN_MAPS`] gain
     /// maps, each a pass over the picture: a list of a thousand one-point
-    /// maps would cost a thousand. The first are kept, in order, and the
+    /// maps (under the 1024 opcodes a list is read with) would cost a
+    /// thousand. The first are kept, in order, and the
     /// warps among them are not counted against the maps.
     #[test]
     fn the_post_gain_maps_are_capped() {
         let lens = radial_warp(&[(0, 0.99), (2, 0.02)]);
-        let mut many: Vec<_> = (0..1024)
+        let mut many: Vec<_> = (0..1000)
             .map(|i| {
                 let map = even_map(8, 6, 1, 1, |_, _| 1.0 + i as f32 / 1024.0);
                 (GAIN_MAP, 0, gain_map_bytes(&map))
@@ -1252,7 +1253,7 @@ mod tests {
         assert_eq!(read.warps().count(), 1);
         assert_eq!(read.post.len(), MAX_POST_GAIN_MAPS + 1);
         // The mosaic's list is not this cap's.
-        assert_eq!(read.gain_maps().count(), 1024);
+        assert_eq!(read.gain_maps().count(), 1000);
     }
 
     /// Damaged warps and bad-pixel lists are passed over, never a panic:
