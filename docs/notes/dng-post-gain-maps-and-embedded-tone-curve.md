@@ -57,7 +57,7 @@ are found as they were.
   phone DNGs carrying a gain table map open with their own render on by
   default.
 - `Edit::own_tone_curve` (default `false`, outside every section,
-  sidecar level 29) records the **Profile tone curve** switch on the
+  sidecar level 30) records the **Profile tone curve** switch on the
   Embedded profile for DNGs that carry a curve without a gain table map.
   Keeping it separate from `Edit::own_render` preserves schema 10's
   `camera.profile = "embedded"` contract and `Edit::develops_as` (so

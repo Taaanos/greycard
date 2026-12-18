@@ -131,7 +131,7 @@ pub(crate) const LATER: &[(&str, u32, &str)] = &[
     ("enum Demosaic::Mimizan", 25, "variant"),
     ("vignette.center", 26, "[0.5,0.5]"),
     ("look.enabled", 28, "true"),
-    ("own_tone_curve", 29, "false"),
+    ("own_tone_curve", 30, "false"),
 ];
 
 /// What a reader fills at 10, and the variants at 10: with their paths

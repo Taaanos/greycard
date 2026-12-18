@@ -195,9 +195,10 @@ pub const LEVELS: &[Level] = &[
     },
     // 2026-12-17: the file's own `ProfileToneCurve` on a DNG with no
     // gain table map (`Edit::own_tone_curve`). A build at 28 draws the
-    // frame without it and would drop it.
+    // frame without it and would drop it. 29 is promised (`PROMISED`,
+    // in the tests).
     Level {
-        level: 29,
+        level: 30,
         name: "own_tone_curve",
         holds: |e| e.own_tone_curve,
     },
@@ -297,7 +298,7 @@ mod tests {
     /// level landed ahead of. This build would take a file at one for
     /// its own, so a release waits for them or gives them up; each
     /// leaves this list as it lands.
-    const PROMISED: &[u32] = &[23];
+    const PROMISED: &[u32] = &[23, 29];
 
     /// The levels run strictly up from the schema's next, by one, so
     /// none is ever skipped, but for those promised, or given twice, and
@@ -528,17 +529,17 @@ mod tests {
     }
 
     /// An embedded DNG's own tone curve (without a gain table map) holds
-    /// level 29 and counts as a develop.
+    /// level 30 and counts as a develop.
     #[test]
-    fn the_files_own_tone_curve_holds_level_29() {
+    fn the_files_own_tone_curve_holds_level_30() {
         let mut edit = Edit {
             own_tone_curve: true,
             ..Edit::default()
         };
-        assert_eq!(write_floor([&edit]), 29);
+        assert_eq!(write_floor([&edit]), 30);
         assert!(!edit.develops_as(&Edit::default()));
         edit.own_tone_curve = false;
-        assert!(write_floor([&edit]) < 29);
+        assert!(write_floor([&edit]) < 30);
     }
 
     #[test]
