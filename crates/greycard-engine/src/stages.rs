@@ -253,7 +253,7 @@ impl Facts {
                 tag: frame.orientation,
                 warp: greycard_core::develop::warp::area_of(frame).map(|area| {
                     Box::new(WarpOptions {
-                        ops: frame.dng.post.clone(),
+                        ops: greycard_core::develop::warp::post_ops_of(frame).into_owned(),
                         area,
                     })
                 }),

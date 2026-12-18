@@ -1170,7 +1170,8 @@ pub fn apply_dng_warps(
     limit: [f32; 3],
 ) {
     if let Some(area) = warp::area_of(frame) {
-        warp::apply_post_ops(rgb, width, height, area, bin, limit, &frame.dng.post);
+        let ops = warp::post_ops_of(frame);
+        warp::apply_post_ops(rgb, width, height, area, bin, limit, &ops);
         log::debug!(
             "DNG OpcodeList3: {} opcode(s) applied",
             frame.dng.post.len()
