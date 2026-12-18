@@ -49,10 +49,11 @@ pub fn apply_gain_maps(
 /// Multiply `OpcodeList3`'s gain maps into demosaiced camera RGB
 /// (`rgb`, 3 interleaved channels a pixel, `width` pixels a row),
 /// binned by `bin` from the full-size crop `at` places in the active
-/// area. Each channel is held within `0..=limit[plane]`, so a clipped
-/// corner stays clipped and neutral instead of shifting under unequal
-/// per-channel gains while unclipped highlights within the develop's
-/// ceiling survive.
+/// area. Each channel is held within `0..=limit[plane]`, and a sample
+/// already at its limit stays there whatever its gain, as the mosaic's
+/// maps hold theirs at the white: a clipped corner stays clipped and
+/// neutral under unequal per-channel gains, over one or under it,
+/// while unclipped highlights within the develop's ceiling survive.
 pub fn apply_gain_maps_rgb(
     rgb: &mut [f32],
     width: usize,
@@ -122,10 +123,11 @@ fn apply_one_rgb(
             let v = Axis::at(rel, map.origin_v, map.spacing_v, map.points_v);
             for plane in planes.clone() {
                 let mp = (plane - map.plane as usize).min(map.map_planes as usize - 1);
+                // A limit that is no number holds nothing back.
                 let top = if limit[plane].is_finite() {
                     limit[plane].max(0.0)
                 } else {
-                    0.0
+                    f32::MAX
                 };
                 for &(x, h) in &columns {
                     let gain = lerp(
@@ -135,7 +137,13 @@ fn apply_one_rgb(
                     )
                     .max(0.0);
                     let s = &mut row[x * CPP + plane];
-                    *s = (*s * gain).clamp(0.0, top);
+                    // Clipped stays clipped: a gain under one would
+                    // pull a blown sample off its neighbors' white.
+                    *s = if *s >= top {
+                        top
+                    } else {
+                        (*s * gain).clamp(0.0, top)
+                    };
                 }
             }
         });
@@ -391,6 +399,23 @@ mod tests {
             std::slice::from_ref(&map),
         );
         assert_eq!(&clipped[7 * 3..7 * 3 + 3], &[1.0, 1.0, 1.0]);
+
+        // Under one too: a clipped sample is not pulled down, an
+        // unclipped one beside it is.
+        let mut darker = map.clone();
+        darker.gains = vec![0.5, 0.8, 0.5, 0.8, 0.5, 0.8, 0.5, 0.8];
+        let mut blown = vec![1.0f32; 8 * 8 * 3];
+        blown[1] = 0.6;
+        apply_gain_maps_rgb(
+            &mut blown,
+            8,
+            whole(8, 8),
+            1,
+            [1.0; 3],
+            std::slice::from_ref(&darker),
+        );
+        assert_eq!(&blown[3..6], &[1.0, 1.0, 1.0]);
+        assert!((blown[1] - 0.3).abs() < 1e-6, "{}", blown[1]);
 
         // Binned by 2 (4x4): each binned pixel sits at the center of its 2x2 block.
         let mut binned = vec![1.0f32; 4 * 4 * 3];

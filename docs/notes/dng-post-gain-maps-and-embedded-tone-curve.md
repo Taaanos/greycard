@@ -25,9 +25,11 @@ switch on the Embedded profile.
   denoiser pairs).
 - `apply_gain_maps_rgb` caps each channel at `limit[plane]`
   (`prepared.ceiling * prepared.headroom` on the develop path, `gains` on
-  `demosaic`) and holds negative gains at `0.0`: scene-referred
-  highlights within the develop's ceiling survive, while clipped corners
-  stay clipped and neutral under unequal per-channel gains. Binned
+  `demosaic`) and holds negative gains at `0.0`; a sample already at
+  its limit stays there whatever its gain, as the mosaic's maps hold
+  theirs at the white. Scene-referred highlights within the develop's
+  ceiling survive, while clipped corners stay clipped and neutral under
+  unequal per-channel gains, over one or under it. Binned
   buffers sample at each block's center, matching `WarpPlacement::binned`.
 - `develop::gain_map::apply_one` now indexes a map's planes relative to
   `map.plane` (`plane - map.plane as usize`) rather than by the absolute
