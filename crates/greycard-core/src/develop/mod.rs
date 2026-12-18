@@ -2278,8 +2278,15 @@ pub(crate) mod tests {
             chromatic_aberration: None,
             ..Default::default()
         };
-        let plain = develop(&flat_frame(), &settings).unwrap();
+        // The flat frame at half its level: every sample under the
+        // white, since a clipped one is held at it (below).
         let mut frame = flat_frame();
+        if let Samples::U16(s) = &mut frame.samples {
+            for v in s.iter_mut() {
+                *v = 100 + (*v - 100) / 2;
+            }
+        }
+        let plain = develop(&frame, &settings).unwrap();
         let mut half = crate::opcodes::even_map(4, 4, 2, 2, |_, _| 0.5);
         half.planes = 3;
         frame.dng.post = vec![crate::opcodes::PostOp::GainMap(half)];
@@ -2358,6 +2365,23 @@ pub(crate) mod tests {
                 "{mode:?} corner {corner:?} != {expected_clip}"
             );
         }
+
+        // Gains under one hold a blown corner at its clip too, where
+        // they still darken the grey beside it.
+        let Some(crate::opcodes::PostOp::GainMap(map)) = blown.dng.post.first_mut() else {
+            unreachable!()
+        };
+        map.gains = vec![0.8, 0.9, 0.95];
+        let dev = develop(&blown, &settings).unwrap();
+        let mut expected_unclipped = vec![0.5 * 0.8, 0.5 * 0.9, 0.5 * 0.95];
+        apply_matrix(&mut expected_unclipped, dev.white_balance.matrix_f32());
+        let unclipped = px(&dev, 4, 12);
+        assert!(
+            (0..3).all(|c| close(unclipped[c], expected_unclipped[c])),
+            "unclipped {unclipped:?} != {expected_unclipped:?}"
+        );
+        let corner = px(&dev, 23, 23);
+        assert!(corner.iter().all(|v| close(*v, 1.0)), "corner {corner:?}");
     }
 
     /// A DNG's sample maps go on the linear samples: a polynomial of
