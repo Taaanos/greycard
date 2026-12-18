@@ -42,6 +42,13 @@ switch on the Embedded profile.
 - `fuzz/fuzz_targets/dng_opcodes.rs` now exercises `apply_post_ops` at
   both `bin = 1` and `bin = 2`.
 
+These change the picture of a DNG already edited, so we raised the
+process to 10 and the DNG decode to `dng-decode-3`, as §744 did for
+the monochrome repair. A key knows a file by its name, not its body,
+so every DNG's thumbnails, previews, mask bases, and kept fills are
+made again once, not only those with a gain map; every other file's
+are found as they were.
+
 ## Embedded ProfileToneCurve without ProfileGainTableMap
 
 - `RawFrame::own_tone_curve` returns IFD 0's `ProfileToneCurve` for any
