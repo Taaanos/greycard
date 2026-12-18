@@ -1738,6 +1738,7 @@ fn preset_reference_names_every_edit_field_it_can_carry() {
         "placed_under",
         "lift",
         "own_render",
+        "own_tone_curve",
         "light.baseline",
         "adjustments[].look.light.baseline",
         "noise.learned",
