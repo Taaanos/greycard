@@ -305,6 +305,10 @@ pub enum PostOp {
 /// or two, and each is a resample of every pixel.
 pub const MAX_WARPS: usize = 4;
 
+/// The most gain maps `OpcodeList3` is read with: a camera writes one
+/// a plane, and each is a pass over every pixel it covers.
+pub const MAX_POST_GAIN_MAPS: usize = 16;
+
 /// What a DNG's three opcode lists ask of the develop, the rest logged
 /// as left.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -314,7 +318,8 @@ pub struct Corrections {
     /// opcodes before it made.
     pub mosaic: Vec<MosaicOp>,
     /// `OpcodeList3`'s gain maps and rectilinear warps in file order
-    /// (superseded warps left out, warps capped at [`MAX_WARPS`]).
+    /// (superseded warps left out, warps capped at [`MAX_WARPS`], gain
+    /// maps at [`MAX_POST_GAIN_MAPS`]).
     pub post: Vec<PostOp>,
 }
 
@@ -457,6 +462,7 @@ pub fn corrections(
         let Some(bytes) = bytes else { continue };
         let mut after_warp_2 = false;
         let mut warp_count = 0usize;
+        let mut map_count = 0usize;
         for op in parse_list(bytes) {
             let name = which.name();
             let follows_warp_2 = std::mem::take(&mut after_warp_2);
@@ -465,7 +471,14 @@ pub fn corrections(
                     out.mosaic.push(MosaicOp::GainMap(map));
                 }),
                 (OpcodeList::Three, GAIN_MAP) => parse_gain_map(op.params).map(|map| {
-                    out.post.push(PostOp::GainMap(map));
+                    if map_count == MAX_POST_GAIN_MAPS {
+                        log::warn!(
+                            "DNG {name}: {op} past the {MAX_POST_GAIN_MAPS}th gain map, left"
+                        );
+                    } else {
+                        map_count += 1;
+                        out.post.push(PostOp::GainMap(map));
+                    }
                 }),
                 (OpcodeList::Two, MAP_TABLE | MAP_POLYNOMIAL) => {
                     parse_remap(op.id, op.params).map(|map| {
@@ -1214,6 +1227,32 @@ mod tests {
             .collect();
         let read = corrections(None, None, Some(&list_bytes(&many)));
         assert_eq!(read.warps().count(), MAX_WARPS);
+    }
+
+    /// `OpcodeList3` is read with at most [`MAX_POST_GAIN_MAPS`] gain
+    /// maps, each a pass over the picture: a list of a thousand one-point
+    /// maps would cost a thousand. The first are kept, in order, and the
+    /// warps among them are not counted against the maps.
+    #[test]
+    fn the_post_gain_maps_are_capped() {
+        let lens = radial_warp(&[(0, 0.99), (2, 0.02)]);
+        let mut many: Vec<_> = (0..1024)
+            .map(|i| {
+                let map = even_map(8, 6, 1, 1, |_, _| 1.0 + i as f32 / 1024.0);
+                (GAIN_MAP, 0, gain_map_bytes(&map))
+            })
+            .collect();
+        many.insert(3, (WARP_RECTILINEAR, 0, warp_bytes(&lens, false)));
+        let read = corrections(None, Some(&list_bytes(&many)), Some(&list_bytes(&many)));
+        let kept: Vec<_> = read.post_gain_maps().collect();
+        assert_eq!(kept.len(), MAX_POST_GAIN_MAPS);
+        for (i, map) in kept.iter().enumerate() {
+            assert_eq!(map.gains, vec![1.0 + i as f32 / 1024.0]);
+        }
+        assert_eq!(read.warps().count(), 1);
+        assert_eq!(read.post.len(), MAX_POST_GAIN_MAPS + 1);
+        // The mosaic's list is not this cap's.
+        assert_eq!(read.gain_maps().count(), 1024);
     }
 
     /// Damaged warps and bad-pixel lists are passed over, never a panic:

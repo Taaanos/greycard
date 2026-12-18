@@ -12,7 +12,7 @@ use greycard_core::develop::bad_pixels::{mark_listed, repair};
 use greycard_core::develop::gain_map::{MapPlacement, apply_gain_maps};
 use greycard_core::develop::remap::apply_remap;
 use greycard_core::develop::warp::apply_post_ops;
-use greycard_core::opcodes::{MosaicOp, corrections};
+use greycard_core::opcodes::{MAX_POST_GAIN_MAPS, MAX_WARPS, MosaicOp, corrections};
 use greycard_core::raw::CfaPattern;
 use libfuzzer_sys::fuzz_target;
 
@@ -21,6 +21,8 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let read = corrections(Some(list), Some(list), Some(list));
+    assert!(read.post_gain_maps().count() <= MAX_POST_GAIN_MAPS);
+    assert!(read.warps().count() <= MAX_WARPS);
     let (width, height) = (7, 5);
     let at = MapPlacement {
         x: usize::from(head[0] % 8),
